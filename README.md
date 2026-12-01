@@ -44,8 +44,8 @@ ready-to-send text.
   for Claude, OpenAI (GPT-5.4 nano, no reasoning) or Gemini (3.5 Flash-Lite):
   each runs its fastest model, and the key stays in the keychain. Until you
   pick, Dictate takes the first it finds: Claude, OpenAI, Gemini, then Apple
-  Intelligence. Pick another in Settings, or turn the cleanup off entirely. If Claude gets signed out, the pill says so and
-  Apple Intelligence steps in; a reply that strays from what you said is
+  Intelligence. Pick another in Settings, or turn the cleanup off entirely. If Claude gets signed out, the pill says so,
+  Apple Intelligence steps in and the menu signs Claude back in with one click; a reply that strays from what you said is
   dropped for the raw transcript. Crashes and errors are reported to Sentry without
   any of your text, paths or keys; turn the reports off in Settings → General.
 - **Your language, your words.** Pick the dictation language among 25
