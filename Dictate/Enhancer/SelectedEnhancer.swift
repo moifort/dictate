@@ -94,6 +94,9 @@ final class SelectedEnhancer: Enhancer {
     /// The lasting problem of `reviewer`'s last cleanup, nil once it answered.
     func problem(of reviewer: Reviewer) -> ReviewFailure? { problems[reviewer] }
 
+    /// Forgets `reviewer`'s problem once fixed outside a dictation, e.g. signed in again.
+    func forgetProblem(of reviewer: Reviewer) { problems[reviewer] = nil }
+
     func enhance(_ transcription: Transcription, context: DictationContext) async throws -> String {
         try await review(transcription, context: context).text
     }

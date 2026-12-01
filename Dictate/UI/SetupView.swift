@@ -365,8 +365,7 @@ private struct ReviewStep: View {
                             Link("Télécharger Claude", destination: URL(string: "https://claude.ai/download")!)
                                 .buttonStyle(.glass)
                         } else {
-                            Button("Revérifier") { model.recheckClaude() }
-                                .buttonStyle(.glass)
+                            signInButton(prominent: false)
                         }
                         apiKeyButton
                     }
@@ -427,8 +426,7 @@ private struct ReviewStep: View {
                         Button("Revérifier") { model.recheckClaude() }
                             .buttonStyle(.glass)
                     } else {
-                        Button("Revérifier") { model.recheckClaude() }
-                            .buttonStyle(.glassProminent)
+                        signInButton(prominent: true)
                     }
                     apiKeyButton
                     if model.appleIntelligence.isAvailable {
@@ -518,6 +516,20 @@ private struct ReviewStep: View {
             ? String(localized: " Apple Intelligence prend le relais hors ligne.")
             : ""
         return String(localized: "Aussi détectés : \(list). \(chosen.displayName) passe en premier.") + fallback
+    }
+
+    /// Opens the browser to sign Claude in; disabled while it waits for the user there.
+    @ViewBuilder private func signInButton(prominent: Bool) -> some View {
+        let title: LocalizedStringKey = model.claudeCLI.isSigningIn ? "Connexion dans le navigateur…" : "Se connecter à Claude"
+        if prominent {
+            Button(title) { model.signInToClaude() }
+                .buttonStyle(.glassProminent)
+                .disabled(model.claudeCLI.isSigningIn)
+        } else {
+            Button(title) { model.signInToClaude() }
+                .buttonStyle(.glass)
+                .disabled(model.claudeCLI.isSigningIn)
+        }
     }
 
     /// Why the on-device model reviews: picked, or the automatic choice

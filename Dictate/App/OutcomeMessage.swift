@@ -57,7 +57,7 @@ nonisolated enum OutcomeMessage {
         case (.rateLimited, let provider?): APIReviewError.rateLimited(provider).localizedDescription
         case (.rateLimited, nil): String(localized: "Limite d'utilisation de Claude atteinte : réessayez après sa réinitialisation.")
         case (_, let provider?): APIReviewError.invalidKey(provider).localizedDescription
-        case (_, nil): String(localized: "Claude est déconnecté : lancez « claude auth login » dans un terminal.")
+        case (_, nil): String(localized: "Claude est déconnecté : reconnectez-vous pour qu'il relise vos dictées.")
         }
     }
 }

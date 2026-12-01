@@ -12,6 +12,8 @@ final class ClaudeCLIStatus {
     /// Whether `claude auth status` reports a signed-in account; false until
     /// the first answer. Claude cannot review without one.
     private(set) var signedIn = false
+    /// `claude auth login` is waiting for the user to approve in the browser.
+    private(set) var isSigningIn = false
 
     /// Wraps every change of what is known: the app compares the automatic
     /// reviewer before and after, and refreshes what depends on it.
@@ -20,6 +22,7 @@ final class ClaudeCLIStatus {
     @ObservationIgnored private let locator: ClaudeCLILocator
     @ObservationIgnored private let override: () -> String
     @ObservationIgnored private var probeTask: Task<Void, Never>?
+    @ObservationIgnored private var signInTask: Task<Void, Never>?
 
     init(locator: ClaudeCLILocator = ClaudeCLILocator(), override: @escaping () -> String) {
         self.locator = locator
@@ -47,6 +50,28 @@ final class ClaudeCLIStatus {
         refresh()
         // A new path was already probed.
         if path == before { probe() }
+    }
+
+    /// Runs `claude auth login`, which opens the browser and waits for the
+    /// user to approve, then asks the CLI again. No terminal needed: the
+    /// browser hands the code back to the CLI itself.
+    func signIn(timeout: Duration = .seconds(300)) {
+        guard let path, !isSigningIn else { return }
+        isSigningIn = true
+        Log.app.info("claude sign-in started")
+        ErrorReporter.breadcrumb("claude sign-in started", category: "enhancer")
+        signInTask = Task {
+            do {
+                let output = try await Subprocess.run(
+                    path, ["auth", "login"], timeout: timeout, includingStandardError: true
+                )
+                Log.app.info("claude sign-in ended: status \(output.status), timed out \(output.timedOut)")
+            } catch {
+                ErrorReporter.capture(error, "claude auth login could not be run", category: "enhancer", level: .warning)
+            }
+            isSigningIn = false
+            probe()
+        }
     }
 
     func probe() {

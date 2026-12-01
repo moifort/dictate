@@ -128,6 +128,7 @@ final class AppModel {
             guard let self else { return apply() }
             let before = self.settings.reviewer
             apply()
+            self.forgetClaudeSignOutOnceSignedIn()
             // The automatic choice may have moved with the CLI or the account: warm up the right one.
             if self.settings.reviewer != before { self.enhancer.reset() }
             self.refreshSetup()
@@ -304,6 +305,23 @@ final class AppModel {
 
     /// Asks the CLI again, e.g. after the user signed in to Claude.
     func recheckClaude() { claudeCLI.recheck() }
+
+    /// Opens the browser to sign Claude in again, without a terminal.
+    func signInToClaude() { claudeCLI.signIn() }
+
+    /// Claude reviews through the subscription, its CLI is here, and its
+    /// last answer said it is signed out: signing in again fixes it.
+    var claudeNeedsSignIn: Bool {
+        settings.reviewer == .claude && settings.claudeAccess == .subscription && claudeCLI.path != nil
+            && enhancer.problem(of: .claude) == .disconnected
+    }
+
+    /// Signed in again: the menu stops saying Claude is signed out.
+    private func forgetClaudeSignOutOnceSignedIn() {
+        guard claudeCLI.signedIn, enhancer.problem(of: .claude) == .disconnected else { return }
+        enhancer.forgetProblem(of: .claude)
+        if settings.reviewer == .claude { lastError = nil }
+    }
 
     /// Called when the vocabulary, the emojis or the CLI path change: the waiting process has a stale prompt.
     func settingsChanged() {

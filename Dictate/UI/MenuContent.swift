@@ -12,6 +12,13 @@ struct MenuContent: View {
         }
         if let error = model.lastError {
             Text(error)
+            if model.claudeNeedsSignIn {
+                if model.claudeCLI.isSigningIn {
+                    Text("Connexion à Claude dans le navigateur…")
+                } else {
+                    Button("Se reconnecter à Claude…") { model.signInToClaude() }
+                }
+            }
         }
         if !model.setup.isComplete {
             Button("Terminer la configuration…") { open { openWindow(.setup) } }

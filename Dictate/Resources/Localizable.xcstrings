@@ -11775,156 +11775,156 @@
         }
       }
     },
-    "Claude est déconnecté : lancez « claude auth login » dans un terminal.": {
+    "Claude est déconnecté : reconnectez-vous pour qu'il relise vos dictées.": {
       "localizations": {
         "bg": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude е излязъл от профила: изпълнете „claude auth login“ в терминал."
+            "value": "Claude е излязъл от профила: влезте отново, за да преглежда диктовките ви."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude je odhlášen: spusťte v terminálu „claude auth login“."
+            "value": "Claude je odhlášen: přihlaste se znovu, aby kontroloval vaše diktáty."
           }
         },
         "da": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude er logget ud: kør “claude auth login” i en terminal."
+            "value": "Claude er logget ud: log ind igen, så den gennemgår dine dikteringer."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude ist abgemeldet: Führe „claude auth login“ in einem Terminal aus."
+            "value": "Claude ist abgemeldet: Melde dich erneut an, damit er deine Diktate überarbeitet."
           }
         },
         "el": {
           "stringUnit": {
             "state": "translated",
-            "value": "Το Claude είναι αποσυνδεδεμένο: εκτελέστε «claude auth login» σε ένα τερματικό."
+            "value": "Το Claude είναι αποσυνδεδεμένο: συνδεθείτε ξανά για να ελέγχει τις υπαγορεύσεις σας."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude is signed out: run “claude auth login” in a terminal."
+            "value": "Claude is signed out: sign in again so it reviews your dictations."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude no tiene la sesión iniciada: ejecuta «claude auth login» en un terminal."
+            "value": "Claude ha cerrado sesión: vuelve a iniciar sesión para que revise tus dictados."
           }
         },
         "et": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude on välja logitud: käivitage terminalis „claude auth login“."
+            "value": "Claude on välja logitud: logi uuesti sisse, et see sinu dikteeringuid üle vaataks."
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude on kirjautunut ulos: suorita päätteessä ”claude auth login”."
+            "value": "Claude on kirjautunut ulos: kirjaudu uudelleen sisään, jotta se tarkistaa sanelusi."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude est déconnecté : lancez « claude auth login » dans un terminal."
+            "value": "Claude est déconnecté : reconnectez-vous pour qu'il relise vos dictées."
           }
         },
         "hr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude je odjavljen: pokrenite „claude auth login” u terminalu."
+            "value": "Claude je odjavljen: ponovno se prijavite kako bi pregledavao vaše diktate."
           }
         },
         "hu": {
           "stringUnit": {
             "state": "translated",
-            "value": "A Claude ki van jelentkezve: futtassa a „claude auth login” parancsot egy terminálban."
+            "value": "Claude kijelentkezett: jelentkezzen be újra, hogy átnézze a diktálásait."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude è disconnesso: esegui “claude auth login” in un terminale."
+            "value": "Claude è disconnesso: accedi di nuovo perché riveda le tue dettature."
           }
         },
         "lt": {
           "stringUnit": {
             "state": "translated",
-            "value": "„Claude“ atsijungęs: terminale paleiskite „claude auth login“."
+            "value": "Claude atsijungė: prisijunkite iš naujo, kad jis peržiūrėtų jūsų diktavimus."
           }
         },
         "lv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude ir izrakstījies: terminālī izpildiet “claude auth login”."
+            "value": "Claude ir izrakstījies: piesakieties vēlreiz, lai tas pārskatītu jūsu diktātus."
           }
         },
         "mt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude huwa skonnettjat: ħaddem “claude auth login” f’terminal."
+            "value": "Claude huwa skonnettjat: erġa' idħol biex jirrevedi d-dettaturi tiegħek."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude is uitgelogd: voer ‘claude auth login’ uit in een terminal."
+            "value": "Claude is afgemeld: log opnieuw in zodat hij je dictaten nakijkt."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude jest wylogowany: uruchom „claude auth login” w terminalu."
+            "value": "Claude jest wylogowany: zaloguj się ponownie, aby sprawdzał Twoje dyktowania."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Claude está desconectado: execute “claude auth login” em um terminal."
+            "value": "O Claude terminou a sessão: inicie sessão novamente para que reveja os seus ditados."
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude este deconectat: rulați „claude auth login” într-un terminal."
+            "value": "Claude este deconectat: conectați-vă din nou ca să vă revizuiască dictările."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В Claude выполнен выход: запустите «claude auth login» в терминале."
+            "value": "Claude вышел из аккаунта: войдите снова, чтобы он проверял ваши диктовки."
           }
         },
         "sk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude je odhlásený: spustite v termináli „claude auth login“."
+            "value": "Claude je odhlásený: prihláste sa znova, aby kontroloval vaše diktáty."
           }
         },
         "sl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude je odjavljen: v terminalu zaženite »claude auth login«."
+            "value": "Claude je odjavljen: znova se prijavite, da bo pregledoval vaše narekovanje."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude är utloggad: kör ”claude auth login” i en terminal."
+            "value": "Claude är utloggad: logga in igen så att den granskar dina dikteringar."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "У Claude виконано вихід: запустіть «claude auth login» у терміналі."
+            "value": "Claude вийшов з акаунта: увійдіть знову, щоб він перевіряв ваші диктування."
           }
         }
       }
@@ -15159,6 +15159,314 @@
           "stringUnit": {
             "state": "translated",
             "value": "Увійдіть один раз у Claude Code або програму Claude, а потім перевірте знову."
+          }
+        }
+      }
+    },
+    "Connexion dans le navigateur…": {
+      "localizations": {
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Влизане в браузъра…"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přihlašování v prohlížeči…"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logger ind i browseren…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldung im Browser …"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Σύνδεση στο πρόγραμμα περιήγησης…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing in in the browser…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciando sesión en el navegador…"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisselogimine brauseris…"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kirjaudutaan selaimessa…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connexion dans le navigateur…"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prijava u pregledniku…"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bejelentkezés a böngészőben…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accesso nel browser…"
+          }
+        },
+        "lt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jungiamasi naršyklėje…"
+          }
+        },
+        "lv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pieteikšanās pārlūkā…"
+          }
+        },
+        "mt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dħul fil-browser…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inloggen in de browser…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowanie w przeglądarce…"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A iniciar sessão no navegador…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectare în browser…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход в браузере…"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prihlasovanie v prehliadači…"
+          }
+        },
+        "sl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prijava v brskalniku…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loggar in i webbläsaren…"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вхід у браузері…"
+          }
+        }
+      }
+    },
+    "Connexion à Claude dans le navigateur…": {
+      "localizations": {
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Влизане в Claude в браузъра…"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přihlašování ke Claude v prohlížeči…"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logger ind på Claude i browseren…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldung bei Claude im Browser …"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Σύνδεση στο Claude στο πρόγραμμα περιήγησης…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing in to Claude in the browser…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciando sesión en Claude en el navegador…"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude'i sisselogimine brauseris…"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kirjaudutaan Claudeen selaimessa…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connexion à Claude dans le navigateur…"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prijava u Claude u pregledniku…"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bejelentkezés a Claude-ba a böngészőben…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accesso a Claude nel browser…"
+          }
+        },
+        "lt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jungiamasi prie Claude naršyklėje…"
+          }
+        },
+        "lv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pieteikšanās Claude pārlūkā…"
+          }
+        },
+        "mt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dħul f'Claude fil-browser…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inloggen bij Claude in de browser…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logowanie do Claude w przeglądarce…"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A iniciar sessão no Claude no navegador…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectare la Claude în browser…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход в Claude в браузере…"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prihlasovanie do Claude v prehliadači…"
+          }
+        },
+        "sl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prijava v Claude v brskalniku…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loggar in på Claude i webbläsaren…"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вхід у Claude у браузері…"
           }
         }
       }
@@ -37909,6 +38217,468 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не діє, поки лексикон порожній."
+          }
+        }
+      }
+    },
+    "Se connecter à Claude": {
+      "localizations": {
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход в Claude"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přihlásit se ke Claude"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log ind på Claude"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei Claude anmelden"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Σύνδεση στο Claude"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign In to Claude"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar sesión en Claude"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logi Claude'i sisse"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kirjaudu Claudeen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter à Claude"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prijavi se u Claude"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bejelentkezés a Claude-ba"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accedi a Claude"
+          }
+        },
+        "lt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prisijungti prie Claude"
+          }
+        },
+        "lv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pieteikties Claude"
+          }
+        },
+        "mt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idħol f'Claude"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inloggen bij Claude"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaloguj się do Claude"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar sessão no Claude"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectare la Claude"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти в Claude"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prihlásiť sa do Claude"
+          }
+        },
+        "sl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prijavi se v Claude"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logga in på Claude"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Увійти в Claude"
+          }
+        }
+      }
+    },
+    "Se connecter…": {
+      "localizations": {
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход…"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přihlásit se…"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log ind…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmelden …"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Σύνδεση…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign In…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar sesión…"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logi sisse…"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kirjaudu…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter…"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prijavi se…"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bejelentkezés…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accedi…"
+          }
+        },
+        "lt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prisijungti…"
+          }
+        },
+        "lv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pieteikties…"
+          }
+        },
+        "mt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idħol…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inloggen…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaloguj się…"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar sessão…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectare…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти…"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prihlásiť sa…"
+          }
+        },
+        "sl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prijava…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logga in…"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Увійти…"
+          }
+        }
+      }
+    },
+    "Se reconnecter à Claude…": {
+      "localizations": {
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторно влизане в Claude…"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Znovu se přihlásit ke Claude…"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log ind på Claude igen…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut bei Claude anmelden …"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Επανασύνδεση στο Claude…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign In to Claude Again…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a iniciar sesión en Claude…"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logi Claude'i uuesti sisse…"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kirjaudu Claudeen uudelleen…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se reconnecter à Claude…"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponovno se prijavi u Claude…"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Újbóli bejelentkezés a Claude-ba…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accedi di nuovo a Claude…"
+          }
+        },
+        "lt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prisijungti prie Claude iš naujo…"
+          }
+        },
+        "lv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pieteikties Claude vēlreiz…"
+          }
+        },
+        "mt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erġa' idħol f'Claude…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opnieuw inloggen bij Claude…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaloguj się ponownie do Claude…"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar sessão no Claude novamente…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconectare la Claude…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снова войти в Claude…"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Znova sa prihlásiť do Claude…"
+          }
+        },
+        "sl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Znova se prijavi v Claude…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logga in på Claude igen…"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Знову увійти в Claude…"
           }
         }
       }

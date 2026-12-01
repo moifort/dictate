@@ -565,6 +565,11 @@ private struct ReviewSettings: View {
                     }
                 }
                 .foregroundStyle(.secondary)
+                if model.claudeCLI.path != nil {
+                    let title: LocalizedStringKey = model.claudeCLI.isSigningIn ? "Connexion dans le navigateur…" : "Se connecter…"
+                    Button(title) { model.signInToClaude() }
+                        .disabled(model.claudeCLI.isSigningIn)
+                }
                 Button("Choisir…", action: chooseClaudeCLI)
                 Button("Revérifier") { model.recheckClaude() }
                 Button("Clé API…") { enteringAPIKey.toggle() }

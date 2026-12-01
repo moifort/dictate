@@ -15,7 +15,7 @@ struct ReviewerProblemTests {
     @Test func theExplanationSaysWhatToDo() {
         #expect(
             OutcomeMessage.explanation(of: .disconnected, reviewer: .claude, access: .subscription)
-                == "Claude est déconnecté : lancez « claude auth login » dans un terminal.")
+                == "Claude est déconnecté : reconnectez-vous pour qu'il relise vos dictées.")
         #expect(
             OutcomeMessage.explanation(of: .disconnected, reviewer: .gemini, access: .subscription)
                 == APIReviewError.invalidKey(.gemini).localizedDescription)
