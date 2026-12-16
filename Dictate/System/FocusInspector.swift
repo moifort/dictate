@@ -7,7 +7,7 @@ import ApplicationServices
 /// Every read runs off the main actor under one overall deadline: an app
 /// that is slow to answer (Electron, a busy browser) can hold each call for
 /// the whole messaging timeout, and the reads sit right before the paste.
-final class FocusInspector: FocusInspecting, FieldReading {
+final class FocusInspector: FocusInspecting, FieldReading, FrontPageReading {
     private var electronEnabledPIDs: Set<pid_t> = []
 
     /// Also turns on the accessibility tree of Electron apps (VS Code, Slack…),
@@ -39,6 +39,15 @@ final class FocusInspector: FocusInspecting, FieldReading {
             })
         else { return nil }
         return AccessibilityField(element: focused)
+    }
+
+    /// Only for a browser: any other app in front costs nothing.
+    func frontPage() async -> FrontPage? {
+        guard let app = NSWorkspace.shared.frontmostApplication, MeetCall.isBrowser(app.bundleIdentifier) else { return nil }
+        let pid = app.processIdentifier
+        var page = await AXReader.read { $0.frontPage(pid: pid) }
+        page.bundleID = app.bundleIdentifier
+        return page
     }
 
     /// Off the main actor and not awaited: the app builds its tree in the background.
@@ -154,6 +163,18 @@ nonisolated final class AXReader {
         return field
     }
 
+    /// The focused window's title and its page's URL, when exposed.
+    func frontPage(pid: pid_t) -> FrontPage {
+        let appElement = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(appElement, messagingTimeout)
+        let window = copyElement(appElement, kAXFocusedWindowAttribute)
+        let focused = copyElement(appElement, kAXFocusedUIElementAttribute)
+        return FrontPage(
+            title: window.flatMap { nonEmpty(copyString($0, kAXTitleAttribute)) },
+            url: pageURL(focused: focused, window: window)
+        )
+    }
+
     func focusedElement(pid: pid_t) -> AXUIElement? {
         let appElement = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(appElement, messagingTimeout)
@@ -220,8 +241,12 @@ nonisolated final class AXReader {
     /// page as the window's document; Chromium and Firefox only on the web area
     /// holding the focus, whose outermost one is the tab (inner ones are iframes).
     private func webHost(focused: AXUIElement?, window: AXUIElement?) -> String? {
-        if let window, let url = url(copyValue(window, kAXDocumentAttribute)), let host = FieldContext.webHost(of: url) {
-            return host
+        pageURL(focused: focused, window: window).flatMap(FieldContext.webHost(of:))
+    }
+
+    private func pageURL(focused: AXUIElement?, window: AXUIElement?) -> URL? {
+        if let window, let url = url(copyValue(window, kAXDocumentAttribute)), FieldContext.webHost(of: url) != nil {
+            return url
         }
         var pageURL: URL?
         var element = focused
@@ -234,7 +259,7 @@ nonisolated final class AXReader {
             }
             element = copyElement(current, kAXParentAttribute)
         }
-        return pageURL.flatMap(FieldContext.webHost(of:))
+        return pageURL
     }
 
     private func url(_ value: CFTypeRef?) -> URL? {

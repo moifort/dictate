@@ -32,7 +32,10 @@ final class RecordingIndicator {
 
     private let controller: DictationController
     private let meeting: MeetingController
+    private let detector: MeetingDetector
     private let state = State()
+    /// Where the visible panel was put, see `Placement`.
+    private var placement = Placement.bottom
     /// Created on the first presentation and replaced on every later one, see
     /// `presentOnActiveScreen`.
     private var panel: IndicatorPanel?
@@ -50,11 +53,12 @@ final class RecordingIndicator {
     /// it takes longer, so a normal press goes straight to the waves.
     static let startingDelay: Duration = .milliseconds(300)
 
-    init(controller: DictationController, recorder: AudioRecorder, meeting: MeetingController) {
+    init(controller: DictationController, recorder: AudioRecorder, meeting: MeetingController, detector: MeetingDetector) {
         self.controller = controller
         self.meeting = meeting
+        self.detector = detector
         content = IndicatorHostingView(
-            rootView: IndicatorView(controller: controller, recorder: recorder, meeting: meeting, state: state)
+            rootView: IndicatorView(controller: controller, recorder: recorder, meeting: meeting, detector: detector, state: state)
         )
         observeVisibility()
     }
@@ -93,8 +97,21 @@ final class RecordingIndicator {
         }
     }
 
+    /// A call offered for recording, while nothing else is shown.
+    private var isOffering: Bool {
+        detector.offer != nil && !meeting.isActive && controller.phase == .idle && controller.pending.isEmpty
+    }
+
+    /// At the bottom, near the text being dictated; at the top during a call,
+    /// whose controls (microphone, leave) sit at the bottom of its window.
+    private enum Placement { case bottom, top }
+
+    private var wantedPlacement: Placement {
+        meeting.isActive || isOffering ? .top : .bottom
+    }
+
     private var shouldBeVisible: Bool {
-        if meeting.isActive { return true }
+        if meeting.isActive || isOffering { return true }
         return switch controller.phase {
         case .idle: state.flash != nil
         case .starting: state.isStartingSlowly || !controller.pending.isEmpty || state.flash != nil
@@ -106,12 +123,12 @@ final class RecordingIndicator {
     /// re-registers itself after each change can drop a link and leave the pill
     /// hidden for the rest of the session.
     private func observeVisibility() {
-        let changes = Observations { [controller, state, meeting] in
-            (controller.phase, controller.pending.isEmpty, state.flash, state.isStartingSlowly, meeting.phase)
+        let changes = Observations { [controller, state, meeting, detector] in
+            (controller.phase, controller.pending.isEmpty, state.flash, state.isStartingSlowly, meeting.phase, detector.offer)
         }
         visibilityTask = Task { [weak self] in
             var previous = DictationPhase.idle
-            for await (phase, _, _, _, _) in changes {
+            for await (phase, _, _, _, _, _) in changes {
                 guard let self else { return }
                 // A new press clears what is left of an earlier flash; one
                 // that comes during the recording stays beside the waves.
@@ -154,7 +171,7 @@ final class RecordingIndicator {
                 panel visible: \(self.panel?.isVisible ?? false), \
                 on screen: \(self.panel?.occlusionState.contains(.visible) ?? false)
                 """)
-            if let panel, panel.isVisible {
+            if let panel, panel.isVisible, placement == wantedPlacement {
                 // AppKit may keep reporting the panel as visible after the window
                 // server dropped it (suspected after a long session with sleeps):
                 // bring it back on every show, without moving it mid-dictation.
@@ -176,7 +193,7 @@ final class RecordingIndicator {
     /// The pill lets clicks through, so it never stands between the user and
     /// their field, except while a call records: its stop button must work.
     private func updateClicks() {
-        panel?.ignoresMouseEvents = !meeting.isActive
+        panel?.ignoresMouseEvents = !(meeting.isActive || isOffering)
     }
 
     /// Follows the screen the user is typing on: the one holding the focused
@@ -192,9 +209,11 @@ final class RecordingIndicator {
             return
         }
         let visible = screen.visibleFrame
-        let origin = CGPoint(x: visible.midX - Self.size.width / 2, y: visible.minY + 16)
+        placement = wantedPlacement
+        let y = placement == .top ? visible.maxY - Self.size.height - 4 : visible.minY + 16
+        let origin = CGPoint(x: visible.midX - Self.size.width / 2, y: y)
         let panel = replacePanel()
-        panel.ignoresMouseEvents = !meeting.isActive
+        panel.ignoresMouseEvents = !(meeting.isActive || isOffering)
         panel.setFrameOrigin(origin)
         panel.orderFrontRegardless()
         Log.indicator.info("presented at \(origin.x), \(origin.y) on \(screen.localizedName)")
@@ -249,6 +268,7 @@ private struct IndicatorView: View {
     let controller: DictationController
     let recorder: AudioRecorder
     let meeting: MeetingController
+    let detector: MeetingDetector
     let state: RecordingIndicator.State
 
     private struct Mode: Equatable {
@@ -256,6 +276,8 @@ private struct IndicatorView: View {
         enum Main: Equatable {
             case none, recording, processing
             case meeting(since: Date?)
+            /// A Meet call in front, offered for recording.
+            case offer
         }
         var main: Main
         /// Earlier dictations still processed while this one records.
@@ -270,6 +292,9 @@ private struct IndicatorView: View {
         if meeting.isActive {
             let since: Date? = if case .recording(let since) = meeting.phase { since } else { nil }
             return Mode(main: .meeting(since: since), processingBehind: processing, flash: state.flash)
+        }
+        if detector.offer != nil, controller.phase == .idle, !processing {
+            return Mode(main: .offer, flash: state.flash)
         }
         let main: Mode.Main =
             switch controller.phase {
@@ -314,6 +339,16 @@ private struct IndicatorView: View {
             MeetingRecordingView(since: since) { meeting.stop() }
                 .id("meeting")
                 .transition(.blurReplace.combined(with: .scale(0.7)))
+        case .offer:
+            MeetingOfferView(
+                record: {
+                    detector.accept()
+                    meeting.start()
+                },
+                dismiss: { detector.dismiss() }
+            )
+            .id("offer")
+            .transition(.blurReplace.combined(with: .scale(0.7)))
         }
         if mode.processingBehind {
             Spinner().id("behind")
@@ -386,6 +421,42 @@ private struct IndicatorView: View {
                     .lineLimit(1)
             }
             .id("loading")
+        }
+    }
+}
+
+/// A Meet call in front: record it, or not.
+private struct MeetingOfferView: View {
+    let record: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "video.fill")
+                .foregroundStyle(.white)
+            Text("Appel Meet")
+                .font(.callout)
+                .lineLimit(1)
+            Button(action: record) {
+                HStack(spacing: 5) {
+                    Circle().fill(.red).frame(width: 7, height: 7)
+                    Text("Enregistrer")
+                        .font(.callout.weight(.medium))
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 22)
+                .background(.white.opacity(0.18), in: .capsule)
+            }
+            .buttonStyle(.plain)
+            Button(action: dismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .frame(width: 22, height: 22)
+                    .background(.white.opacity(0.12), in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Ne pas enregistrer"))
+            .help(Text("Ne pas enregistrer"))
         }
     }
 }

@@ -13,6 +13,8 @@ final class AppModel {
     let controller: DictationController
     /// Records a call, both sides; dictation pauses meanwhile.
     let meeting = MeetingController(recorder: MeetingRecorder())
+    /// Offers to record a Meet call in front, never starts one.
+    let meetingDetector: MeetingDetector
     let indicator: RecordingIndicator
     let updater = Updater()
     let history = DictationHistory()
@@ -97,7 +99,8 @@ final class AppModel {
                 followInsertions: { settings.suggestVocabulary }
             )
         )
-        indicator = RecordingIndicator(controller: controller, recorder: recorder, meeting: meeting)
+        meetingDetector = MeetingDetector(reader: focus, isRecording: { [meeting] in meeting.isActive })
+        indicator = RecordingIndicator(controller: controller, recorder: recorder, meeting: meeting, detector: meetingDetector)
         if let flash = ScreenshotMode.flash, flash.hasPrefix("claudeDisconnected") {
             indicator.show(.pasted(raw: flash.hasSuffix("Raw")), reviewerProblem: String(localized: "Claude déconnecté"))
         } else if ScreenshotMode.flash == "unheard" {
@@ -198,6 +201,7 @@ final class AppModel {
         vocabularyBoostingChanged()
         Task.detached(priority: .background) { ModelStorage.removeWhisperModel() }
         startHotkey()
+        meetingDetector.start()
         pollSetupUntilComplete()
         if !Distribution.isAppStore {
             // Never restarts in the middle of a call being recorded.
@@ -398,6 +402,7 @@ final class AppModel {
     func shutdown() {
         // Closes the files: a call recorded until the quit is kept.
         meeting.stop()
+        meetingDetector.stop()
         enhancer.shutdown()
         network.stop()
         keyMonitor.stop()
