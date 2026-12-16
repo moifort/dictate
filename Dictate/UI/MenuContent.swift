@@ -100,6 +100,16 @@ struct MenuContent: View {
         case .recording:
             Button("Arrêter l'enregistrement de l'appel") { meeting.stop() }
         }
+        switch model.meetingTranscription.state {
+        case .idle:
+            EmptyView()
+        case .transcribing:
+            Text("Transcription de l'appel…")
+        case .done(let file):
+            Button("Afficher la transcription de l'appel") { NSWorkspace.shared.open(file) }
+        case .failed(let message):
+            Text("Transcription impossible : \(message)")
+        }
         if let recording = meeting.lastRecording, !meeting.isActive {
             Button("Afficher le dernier appel dans le Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([recording.folder])

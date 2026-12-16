@@ -49,7 +49,6 @@ public final class MeetingTranscriber: Sendable {
     public func lines(of recording: MeetingRecording, language: String) async throws -> [MeetingLine] {
         let clock = ContinuousClock()
         let start = clock.now
-        // One after the other: the engine is shared, and dictation waits meanwhile.
         let microphone = try await engine.transcribe(file: recording.microphone, language: language)
         let heard = try await engine.transcribe(file: recording.system, language: language)
         let system = MeetingTranscript.removingNoise(from: heard)
@@ -70,6 +69,9 @@ public final class MeetingTranscriber: Sendable {
             diarized in \((clock.now - transcribed).milliseconds) ms: \(microphone.count) microphone words, \
             \(microphone.count - me.count) of them echo, \(system.count) system words (\(heard.count - system.count) noise), \(speakers) voices
             """)
+        // Its own copy of the model, for dictation not to wait behind an hour
+        // of audio: freed until the next call.
+        await engine.unload()
         return MeetingTranscript.lines(me: me, others: system, turns: turns)
     }
 }

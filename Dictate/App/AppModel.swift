@@ -13,6 +13,7 @@ final class AppModel {
     let controller: DictationController
     /// Records a call, both sides; dictation pauses meanwhile.
     let meeting = MeetingController(recorder: MeetingRecorder())
+    let meetingTranscription: MeetingTranscription
     /// Offers to record a Meet call in front, never starts one.
     let meetingDetector: MeetingDetector
     let indicator: RecordingIndicator
@@ -49,6 +50,13 @@ final class AppModel {
         self.booster = booster
         let transcriber = ParakeetTranscriber(booster: booster, boostedVocabulary: { settings.boostedVocabulary })
         self.transcriber = transcriber
+        let meetingTranscriber = MeetingTranscriber(
+            engine: ParakeetEngine(folder: transcriber.modelFolder),
+            diarizer: MeetingDiarizer(folder: AppPaths().models.appending(path: "diarization", directoryHint: .isDirectory))
+        )
+        meetingTranscription = MeetingTranscription { [settings] recording in
+            try await meetingTranscriber.lines(of: recording, language: settings.language)
+        }
         let claudeCLI = ClaudeCLIStatus(override: { settings.cliPathOverride })
         self.claudeCLI = claudeCLI
         let focus = FieldInspector()
@@ -100,6 +108,7 @@ final class AppModel {
             )
         )
         meetingDetector = MeetingDetector(reader: focus, isRecording: { [meeting] in meeting.isActive })
+        meeting.onFinished = { [meetingTranscription] in meetingTranscription.transcribe($0) }
         indicator = RecordingIndicator(controller: controller, recorder: recorder, meeting: meeting, detector: meetingDetector)
         if let flash = ScreenshotMode.flash, flash.hasPrefix("claudeDisconnected") {
             indicator.show(.pasted(raw: flash.hasSuffix("Raw")), reviewerProblem: String(localized: "Claude déconnecté"))
@@ -204,9 +213,10 @@ final class AppModel {
         meetingDetector.start()
         pollSetupUntilComplete()
         if !Distribution.isAppStore {
-            // Never restarts in the middle of a call being recorded.
-            updater.isIdle = { [controller, meeting] in
+            // Never restarts in the middle of a call being recorded or transcribed.
+            updater.isIdle = { [controller, meeting, meetingTranscription] in
                 controller.capture == .idle && controller.pending.isEmpty && !meeting.isActive
+                    && meetingTranscription.state != .transcribing
             }
             updater.startPeriodicChecks { [settings] in settings.autoUpdate }
         }
