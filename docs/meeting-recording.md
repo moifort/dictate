@@ -74,6 +74,19 @@ track.
 - `vp`: the tap goes silent (two runs, 56 of 60 s at digital zero) while the
   other participant speaks: our own voice processing takes Meet's output out
   of the global tap. Not usable as is.
+- `raw` again at 69 % output volume: the echo is there. While the other
+  participant speaks (system -25 dB RMS), the microphone rises to -62 to
+  -67 dB RMS, 10 dB above its floor and about as loud as the user's own
+  voice in the same run (-65 to -70 dB RMS). The 3 channels differ: the raw
+  microphone array, not Meet's processed signal. At 13 % the echo was only
+  under the noise floor.
+
+**Answers.** (1) yes. (2) yes, with Meet in Chrome. (3) no: our voice
+processing hides Meet from the tap, and without it the microphone carries
+the other participants at the user's own level. Next: the text
+de-duplication fallback, or acoustic echo cancellation that uses the tap as
+its reference (WebRTC AEC3 style), since the exact far-end signal is there.
+
 - The aggregate device's buffer list changes during a run (1 then 2
   buffers): the script writes each to `system-<index>.caf` and copies the
   loudest to `system.caf`.
