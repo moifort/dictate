@@ -6,8 +6,9 @@ import Testing
 
 @MainActor
 struct MeetingTranscriptionTests {
-    private let folder = FileManager.default.temporaryDirectory
+    private let base = FileManager.default.temporaryDirectory
         .appending(path: "MeetingTranscriptionTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+    private var folder: URL { base.appending(path: "2026-12-16 12-00-00", directoryHint: .isDirectory) }
 
     private func recording() throws -> MeetingRecording {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -39,7 +40,7 @@ struct MeetingTranscriptionTests {
 
     @Test func theTextIsWrittenNextToTheAudio() async throws {
         let transcription = MeetingTranscription { _ in [MeetingLine(start: 1, speaker: .me, text: "Test.")] }
-        defer { try? FileManager.default.removeItem(at: folder) }
+        defer { try? FileManager.default.removeItem(at: base) }
 
         transcription.transcribe(try recording())
         #expect(transcription.state == .transcribing)
@@ -51,12 +52,31 @@ struct MeetingTranscriptionTests {
         #expect(try String(contentsOf: file, encoding: .utf8) == "[00:00:01] Moi : Test.\n")
     }
 
+    /// After a relaunch, the last call transcribed is there again.
+    @Test func theLatestCallComesBackAfterARelaunch() async throws {
+        let lines = [MeetingLine(start: 4, speaker: .participant(1), text: "Bonjour.")]
+        let transcription = MeetingTranscription { _ in lines }
+        defer { try? FileManager.default.removeItem(at: base) }
+        transcription.transcribe(try recording())
+        await transcription.waitUntilDone()
+
+        let relaunched = MeetingTranscription { _ in [] }
+        relaunched.restoreLatest(in: base)
+
+        guard case .done(let call) = relaunched.state else {
+            Issue.record("nothing restored: \(relaunched.state)")
+            return
+        }
+        #expect(call.lines == lines)
+        #expect(call.recording.duration == .seconds(60))
+    }
+
     @Test func aFailureIsShown() async throws {
         struct Broken: LocalizedError {
             var errorDescription: String? { "cassé" }
         }
         let transcription = MeetingTranscription { _ in throw Broken() }
-        defer { try? FileManager.default.removeItem(at: folder) }
+        defer { try? FileManager.default.removeItem(at: base) }
 
         transcription.transcribe(try recording())
         await transcription.waitUntilDone()

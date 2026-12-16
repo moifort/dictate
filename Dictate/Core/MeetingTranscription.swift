@@ -22,6 +22,8 @@ enum MeetingTranscriptionState: Equatable {
 @Observable
 final class MeetingTranscription {
     nonisolated static let fileName = "transcription.txt"
+    /// The lines and the duration, for the results window after a relaunch.
+    nonisolated static let dataFileName = "transcription.json"
 
     private(set) var state: MeetingTranscriptionState = .idle
 
@@ -45,6 +47,8 @@ final class MeetingTranscription {
                 let lines = try await lines(recording)
                 let file = recording.folder.appending(path: Self.fileName)
                 try Data(Self.text(of: lines).utf8).write(to: file, options: .atomic)
+                let saved = SavedTranscript(seconds: recording.duration.components.seconds, lines: lines)
+                try JSONEncoder().encode(saved).write(to: recording.folder.appending(path: Self.dataFileName), options: .atomic)
                 let call = TranscribedCall(recording: recording, lines: lines, file: file)
                 state = .done(call)
                 onDone?(call)
@@ -53,6 +57,26 @@ final class MeetingTranscription {
                 ErrorReporter.capture(error, "call transcription failed", category: "meeting")
                 state = .failed(error.localizedDescription)
             }
+        }
+    }
+
+    /// The last call transcribed in `folder`, from its saved lines: the
+    /// results window can show it again after a relaunch.
+    func restoreLatest(in folder: URL) {
+        guard state == .idle,
+            let folders = try? FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
+        else { return }
+        // Folders are named after their start: the last in order is the latest.
+        for callFolder in folders.sorted(by: { $0.lastPathComponent > $1.lastPathComponent }) {
+            let data = callFolder.appending(path: Self.dataFileName)
+            guard let saved = try? JSONDecoder().decode(SavedTranscript.self, from: Data(contentsOf: data)) else { continue }
+            let recording = MeetingRecording(
+                folder: callFolder, microphone: callFolder.appending(path: MeetingRecorder.microphoneFileName),
+                system: callFolder.appending(path: MeetingRecorder.systemFileName), duration: .seconds(saved.seconds)
+            )
+            state = .done(TranscribedCall(recording: recording, lines: saved.lines, file: callFolder.appending(path: Self.fileName)))
+            return
         }
     }
 
@@ -79,4 +103,9 @@ final class MeetingTranscription {
             return "[\(MeetingTranscript.timestamp(line.start))] \(speaker) : \(line.text)\n"
         }.joined()
     }
+}
+
+private struct SavedTranscript: Codable {
+    var seconds: Int64
+    var lines: [MeetingLine]
 }

@@ -157,17 +157,38 @@ final class MeetingWindow {
         results.load(call)
         let window = self.window ?? makeWindow()
         self.window = window
+        // Back in view if a display it was on went away, or the first time.
+        if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(window.frame) }) || !window.isVisible {
+            Self.center(window)
+        }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
     }
 
     private func makeWindow() -> NSWindow {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: MeetingResultsView(results: results)))
+        let hosting = NSHostingController(rootView: MeetingResultsView(results: results))
+        // The window keeps the size it is given: left to SwiftUI, the
+        // result's text sized it, and placed it, off screen.
+        hosting.sizingOptions = []
+        let window = NSWindow(contentViewController: hosting)
         window.title = String(localized: "Appel enregistré")
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.isReleasedWhenClosed = false
-        window.setContentSize(NSSize(width: 640, height: 640))
-        window.center()
+        window.contentMinSize = NSSize(width: 560, height: 520)
         return window
+    }
+
+    /// 640 × 640 in the middle of the screen with the pointer.
+    private static func center(_ window: NSWindow) {
+        let mouse = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return }
+        let visible = screen.visibleFrame
+        let size = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: 640, height: 640)).size
+        let width = min(size.width, visible.width)
+        let height = min(size.height, visible.height)
+        window.setFrame(
+            NSRect(x: visible.midX - width / 2, y: visible.midY - height / 2, width: width, height: height),
+            display: true
+        )
     }
 }

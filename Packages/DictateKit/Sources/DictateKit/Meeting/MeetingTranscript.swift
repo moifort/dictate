@@ -30,7 +30,7 @@ public nonisolated struct SpeakerTurn: Equatable, Sendable {
     }
 }
 
-public nonisolated enum MeetingSpeaker: Hashable, Sendable {
+public nonisolated enum MeetingSpeaker: Hashable, Sendable, Codable {
     /// The microphone: the user.
     case me
     /// Another participant, numbered from 1 in the order they first speak.
@@ -38,7 +38,7 @@ public nonisolated enum MeetingSpeaker: Hashable, Sendable {
 }
 
 /// One speaker's words until the other side talks or a long pause.
-public nonisolated struct MeetingLine: Equatable, Sendable {
+public nonisolated struct MeetingLine: Equatable, Sendable, Codable {
     public var start: Double
     public var speaker: MeetingSpeaker
     public var text: String

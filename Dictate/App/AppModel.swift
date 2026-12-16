@@ -222,6 +222,7 @@ final class AppModel {
         Task.detached(priority: .background) { ModelStorage.removeWhisperModel() }
         startHotkey()
         meetingDetector.start()
+        meetingTranscription.restoreLatest(in: AppPaths().meetings)
         pollSetupUntilComplete()
         if !Distribution.isAppStore {
             // Never restarts in the middle of a call being recorded or transcribed.
