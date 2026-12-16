@@ -1100,6 +1100,57 @@ section {
    are struck out like the raw transcript of the review card, then go. */
 .fix-wrong.struck { color: var(--text-dim); text-decoration: line-through; text-decoration-color: rgba(237, 23, 199, 0.6); }
 
+/* Calls: a recorded call's timed lines, appearing one by one once the card
+   is in view, then the actions Claude runs on them, the minutes lit. */
+.meeting-demo {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+@media (max-width: 560px) { .meeting-demo { grid-template-columns: 1fr; } }
+.meeting-window {
+  padding: 14px 16px 16px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #1d1d1f;
+}
+.meeting-line { margin: 0; font-size: 13px; line-height: 1.45; }
+.meeting-line time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  margin-right: 8px;
+}
+.meeting-line b { font-weight: 600; color: #8e3fd9; margin-right: 6px; }
+.meeting-line b::after { content: ":"; }
+html[lang="fr"] .meeting-line b::after { content: "\00a0:"; }
+.meeting-line b.meeting-me { color: var(--blue); }
+.meeting-actions { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.meeting-action {
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 500;
+  color: #1d1d1f;
+  text-align: center;
+}
+.meeting-action.lit { border-color: var(--blue); color: var(--blue); box-shadow: 0 6px 16px rgba(26, 107, 242, 0.18); }
+.card.in .meeting-line { animation: meeting-line 0.5s ease both; animation-delay: calc(0.35s + var(--i) * 0.7s); }
+.card.in .meeting-action.lit { animation: meeting-lit 0.5s ease both; animation-delay: 2.6s; }
+@keyframes meeting-line { from { opacity: 0; transform: translateY(6px); } }
+@keyframes meeting-lit { from { border-color: var(--line); color: #1d1d1f; box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .card.in .meeting-line, .card.in .meeting-action.lit { animation: none; }
+}
+
 /* Auto-send: a composer where the sentence lands, the Return key Dictate
    presses, and the app list from the settings, each with its switch. */
 .send-demo {

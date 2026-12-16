@@ -63,6 +63,15 @@ ready-to-send text.
   Only the microphone is opened, so headphones used just for listening are
   left alone; during a FaceTime or Meet call, macOS keeps the microphone for
   the call and Dictate hears nothing.
+- **Your calls, transcribed.** Record a Google Meet call from the menu, or in
+  one click when Dictate spots one in the browser. Your microphone is you, the
+  Mac's sound is the others: both are transcribed on the Mac, each voice told
+  apart, the speakers' echo removed, into timed lines (`[00:12:03] Me: …`).
+  Dictation pauses meanwhile. A window then names the participants (Claude
+  suggests the names said during the call) and turns the call into the
+  minutes, a summary, the follow-up email or anything you ask, with Sonnet;
+  the result is saved as Markdown in Documents › Dictate › Meetings and
+  copied. A call in Safari is not heard yet: use Chrome.
 - **Your numbers.** A statistics window charts words, dictations, speaking
   pace and the delay before the text appears, by day, week or year. The
   delay chart comes first; when Apple Intelligence stood in for Claude

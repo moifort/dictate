@@ -40,7 +40,7 @@
       if (lang !== "fr") document.documentElement.classList.add("i18n-pending");
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261117-102">
+  <link rel="stylesheet" href="style.css?v=20261216-103">
 </head>
 <body>
 
@@ -373,6 +373,26 @@
 
       <article class="card wide full">
         <div class="card-visual">
+          <div class="meeting-demo" aria-hidden="true">
+            <div class="meeting-window">
+              <span class="cursor-app" data-i18n="meet.app">Appel enregistré</span>
+              <p class="meeting-line" style="--i:0"><time>00:12:03</time><b class="meeting-me" data-i18n="meet.me">Moi</b><span data-i18n="meet.line1">On livre la version jeudi ?</span></p>
+              <p class="meeting-line" style="--i:1"><time>00:12:06</time><b>Julie</b><span data-i18n="meet.line2">Oui, je termine les tests d'ici mercredi.</span></p>
+              <p class="meeting-line" style="--i:2"><time>00:12:11</time><b>Marc</b><span data-i18n="meet.line3">Je préviens les clients vendredi.</span></p>
+            </div>
+            <div class="meeting-actions">
+              <span class="meeting-action lit" data-i18n="meet.minutes">Compte rendu</span>
+              <span class="meeting-action" data-i18n="meet.summary">Résumé</span>
+              <span class="meeting-action" data-i18n="meet.email">Mail de suivi</span>
+            </div>
+          </div>
+        </div>
+        <h3 data-i18n="meet.title">Vos appels, transcrits</h3>
+        <p data-i18n="meet.text">Enregistrez un appel Meet depuis le menu, ou d'un clic quand Dictate le repère. Votre voix et celle des autres sont transcrites sur votre Mac, chacun sous son nom. Claude en tire ensuite le compte rendu, un résumé ou le mail de suivi, enregistrés et copiés.</p>
+      </article>
+
+      <article class="card wide full">
+        <div class="card-visual">
           <div class="saved-demo" aria-hidden="true">
             <div class="race-row typing">
               <span class="race-label"><svg viewBox="0 0 24 24" width="16" height="16"><rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 10h1M9.5 10h1M13 10h1M16.5 10h1M6 13.5h1M17 13.5h1M9 14h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span data-i18n="saved.typing">Au clavier</span></span>
@@ -497,6 +517,6 @@
   <p><a href="https://github.com/moifort/dictate/releases" data-i18n="footer.releases">Toutes les versions</a> · <a href="https://github.com/moifort/dictate/issues" data-i18n="footer.issues">Signaler un problème</a> · <a href="https://github.com/moifort/dictate#readme" data-i18n="footer.docs">Documentation</a> · <a href="privacy.html" data-i18n="footer.privacy">Confidentialité</a></p>
 </footer>
 
-<script src="i18n.js?v=20261117-102"></script>
+<script src="i18n.js?v=20261216-103"></script>
 </body>
 </html>
