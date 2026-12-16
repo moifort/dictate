@@ -104,8 +104,14 @@ say at once ("oui") would be lost on the user's side.
 
 ## Plan once the spike passes
 
-1. `MeetingRecorder` in DictateKit: tap + microphone to two files on disk
-   (an hour of float samples does not belong in memory).
+1. Done: `MeetingRecorder` in DictateKit. Raw microphone (`QueueCapture`)
+   and a mono global tap that leaves Dictate's own sounds out, each to a
+   16 kHz mono 16-bit file (about 115 MB an hour). The tap delivers nothing
+   while no app plays (the output device stops, the aggregate with it), and
+   the microphone opens about 0.5 s after the tap: both writers place each
+   buffer by its host time and write the gaps as silence, so the two tracks
+   share one timeline (checked: same length, words within 0.1 s).
+   `scripts/spikes/MeetingDedup` also has `MeetingRecord` to try it.
 2. Recording state in `DictationController`: the key shows the paused
    message; the pill shows the recording and its duration, with stop.
 3. Meet detection from the active tab URL (`ActiveWindow`).

@@ -14,6 +14,10 @@ let package = Package(
         .executableTarget(
             name: "MeetingDedup",
             dependencies: [.product(name: "DictateKit", package: "DictateKit")]
-        )
+        ),
+        .executableTarget(
+            name: "MeetingRecord",
+            dependencies: [.product(name: "DictateKit", package: "DictateKit")]
+        ),
     ]
 )

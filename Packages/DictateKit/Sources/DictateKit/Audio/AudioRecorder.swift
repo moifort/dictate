@@ -89,7 +89,7 @@ public final class AudioRecorder {
         guard defaultInputDevice() != nil else { throw RecorderError.noInputDevice }
         let processor = try TapProcessor(inputFormat: QueueCapture.format, onSpectrum: onSpectrum)
         do {
-            let capture = try QueueCapture { buffer in processor.consume(buffer) }
+            let capture = try QueueCapture { buffer, _ in processor.consume(buffer) }
             return StartedCapture(capture: capture, tap: processor)
         } catch {
             if (error as NSError).code == Int(kAudioHardwareNotRunningError) { throw RecorderError.deviceNotRunning }
@@ -140,7 +140,8 @@ nonisolated final class QueueCapture: @unchecked Sendable {
     private var queue: AudioQueueRef?
     private let callbacks = DispatchQueue(label: "\(LogSubsystem.name).microphone", qos: .userInteractive)
 
-    init(onBuffer: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
+    /// `onBuffer` gets each buffer with the host time of its first frame.
+    init(onBuffer: @escaping @Sendable (AVAudioPCMBuffer, UInt64) -> Void) throws {
         var description = AudioStreamBasicDescription(
             mSampleRate: Self.format.sampleRate,
             mFormatID: kAudioFormatLinearPCM,
@@ -154,13 +155,14 @@ nonisolated final class QueueCapture: @unchecked Sendable {
         )
         let format = Self.format
         var created: AudioQueueRef?
-        let status = AudioQueueNewInputWithDispatchQueue(&created, &description, 0, callbacks) { queue, buffer, _, _, _ in
+        let status = AudioQueueNewInputWithDispatchQueue(&created, &description, 0, callbacks) { queue, buffer, startTime, _, _ in
             let bytes = buffer.pointee.mAudioDataByteSize
             let frames = bytes / 4
             if frames > 0, let pcm = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames), let channel = pcm.floatChannelData {
                 pcm.frameLength = frames
                 memcpy(channel[0], buffer.pointee.mAudioData, Int(bytes))
-                onBuffer(pcm)
+                let stamped = startTime.pointee.mFlags.contains(.hostTimeValid)
+                onBuffer(pcm, stamped ? startTime.pointee.mHostTime : Self.hostTime(endingNowAfter: frames))
             }
             AudioQueueEnqueueBuffer(queue, buffer, 0, nil)
         }
@@ -188,6 +190,12 @@ nonisolated final class QueueCapture: @unchecked Sendable {
         self.queue = nil
         AudioQueueStop(queue, true)
         AudioQueueDispose(queue, true)
+    }
+
+    /// When the queue gives no time: the buffer has just been filled.
+    private static func hostTime(endingNowAfter frames: UInt32) -> UInt64 {
+        let duration = UInt64(Double(frames) / format.sampleRate * 1_000_000_000)
+        return AudioGetCurrentHostTime() - AudioConvertNanosToHostTime(duration)
     }
 
     private static func error(_ status: OSStatus) -> NSError {

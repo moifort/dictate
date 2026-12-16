@@ -8,4 +8,5 @@ public nonisolated enum LogSubsystem {
 
 nonisolated enum Log {
     static let dictation = Logger(subsystem: LogSubsystem.name, category: "dictation")
+    static let meeting = Logger(subsystem: LogSubsystem.name, category: "meeting")
 }
