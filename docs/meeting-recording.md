@@ -48,6 +48,21 @@ If (3) fails, fall back to text: transcribe both tracks and drop the words
 of the microphone track that repeat, at the same time, words of the output
 track.
 
+### First runs, without Meet (2026-12-16, macOS 27.2)
+
+`say` on the speakers, nobody talking, 15 s per mode:
+
+- Tap: hears the output in both modes.
+- `raw`: microphone 17.5 dB above its silent level while the speakers play.
+- `vp`: 2.4 dB, echo mostly gone. Voice processing also lowers the output
+  by about 8 dB, ducking set to its minimum.
+- `vp` microphone: 9 channels, all identical; channel 0 is enough.
+- With `vp`, the output device gains input streams: the tap's buffer is the
+  last of the aggregate device's buffer list, not the first. Touching
+  `mainMixerNode` makes `engine.start()` fail with -10875.
+
+Still to run during a real call: (2), and (3) with the user speaking.
+
 ## Plan once the spike passes
 
 1. `MeetingRecorder` in DictateKit: tap + microphone to two files on disk

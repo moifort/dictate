@@ -35,18 +35,38 @@ func check(_ status: OSStatus, _ what: String) {
     }
 }
 
-/// Peak of the first channel, kept between two prints.
+/// Peak over every channel, kept between two prints.
 final class Meter {
     private let lock = NSLock()
     private var peak: Float = 0
+    private var dropped = 0
 
     func measure(_ buffer: AVAudioPCMBuffer) {
-        guard let channel = buffer.floatChannelData?[0] else { return }
+        guard let channels = buffer.floatChannelData else { return }
         var local: Float = 0
-        for index in 0..<Int(buffer.frameLength) { local = max(local, abs(channel[index])) }
+        // Interleaved formats (the tap's) hold every channel in the first buffer.
+        let count = Int(buffer.format.channelCount)
+        let buffers = buffer.format.isInterleaved ? 1 : count
+        let samples = Int(buffer.frameLength) * (buffer.format.isInterleaved ? count : 1)
+        for channel in 0..<buffers {
+            for index in 0..<samples { local = max(local, abs(channels[channel][index])) }
+        }
         lock.lock()
         peak = max(peak, local)
         lock.unlock()
+    }
+
+    /// A callback whose buffer could not be wrapped: counted, not silent.
+    func drop() {
+        lock.lock()
+        dropped += 1
+        lock.unlock()
+    }
+
+    var droppedCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return dropped
     }
 
     /// dBFS since the last call, -inf for digital silence.
@@ -76,8 +96,22 @@ func defaultOutputUID() -> String {
 }
 
 /// Everything the Mac plays, through a private aggregate device holding a global tap.
+/// Prints a line the first time it sees it, from any thread.
+final class LayoutReport: @unchecked Sendable {
+    private let lock = NSLock()
+    private var seen: Set<String> = []
+
+    func report(_ line: String) {
+        lock.lock()
+        let isNew = seen.insert(line).inserted
+        lock.unlock()
+        if isNew { print("system audio buffers: \(line)") }
+    }
+}
+
 final class SystemAudio {
     let meter = Meter()
+    private let layout = LayoutReport()
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
@@ -123,9 +157,35 @@ final class SystemAudio {
         let file = try AVAudioFile(forWriting: url, settings: format.settings, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
         self.file = file
         let meter = meter
+        let layout = layout
         check(
             AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, queue) { _, input, _, _, _ in
-                guard let buffer = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: input, deallocator: nil) else { return }
+                // Voice processing reshapes the output device, so the buffers the
+                // tap delivers need not match the tap's format: copy them by hand.
+                let source = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
+                // The tap's stream comes after the sub-device's own input streams,
+                // which voice processing adds to the output device: take the last.
+                guard let first = source.last, let data = first.mData?.assumingMemoryBound(to: Float.self) else {
+                    meter.drop()
+                    return
+                }
+                let sourceChannels = Int(first.mNumberChannels)
+                let frames = Int(first.mDataByteSize) / MemoryLayout<Float>.size / max(sourceChannels, 1)
+                layout.report("\(source.count) buffer(s), \(sourceChannels) ch, \(frames) frames")
+                guard sourceChannels > 0, frames > 0,
+                      let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)),
+                      let target = buffer.floatChannelData?[0]
+                else {
+                    meter.drop()
+                    return
+                }
+                buffer.frameLength = AVAudioFrameCount(frames)
+                let channels = Int(format.channelCount)
+                for frame in 0..<frames {
+                    for channel in 0..<channels {
+                        target[frame * channels + channel] = data[frame * sourceChannels + min(channel, sourceChannels - 1)]
+                    }
+                }
                 meter.measure(buffer)
                 try? file.write(from: buffer)
             },
@@ -159,7 +219,8 @@ final class Microphone {
                 duckingLevel: .min
             )
         }
-        _ = engine.mainMixerNode
+        // No mainMixerNode: with voice processing on, connecting it to the output
+        // fails kAUInitialize (-10875). The input tap alone runs the engine.
         let format = input.outputFormat(forBus: 0)
         print("microphone (\(mode)): \(format)")
         let file = try AVAudioFile(forWriting: url, settings: format.settings, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
@@ -197,4 +258,7 @@ timer.invalidate()
 
 microphone.stop()
 system.stop()
+if system.meter.droppedCount > 0 {
+    print("system audio: \(system.meter.droppedCount) buffers could not be read (channel count mismatch?)")
+}
 print("done: open \(folder.path)")
