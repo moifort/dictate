@@ -7,11 +7,19 @@ import Testing
 @MainActor
 final class FakeMeetingWriter: MeetingWriting {
     var reply = "Résultat."
+    /// The reply to the request for the participants' names.
+    var namesReply = "{}"
     var failure: Error?
     private(set) var requests: [(systemPrompt: String, transcript: String)] = []
 
+    /// The requests other than the one for the names.
+    var actions: [(systemPrompt: String, transcript: String)] {
+        requests.filter { !$0.systemPrompt.contains("JSON object") }
+    }
+
     func write(systemPrompt: String, transcript: String) async throws -> String {
         requests.append((systemPrompt, transcript))
+        if systemPrompt.contains("JSON object") { return namesReply }
         if let failure { throw failure }
         return reply
     }
@@ -64,7 +72,7 @@ struct MeetingResultsTests {
             Issue.record("unexpected output \(results.output)")
             return
         }
-        #expect(writer.requests.isEmpty)
+        #expect(writer.actions.isEmpty)
         #expect(text.hasPrefix("[00:00:00] Moi : On livre jeudi ?\n"))
         let saved = try String(contentsOf: file, encoding: .utf8)
         #expect(saved.hasPrefix("# Transcription — "))
@@ -77,13 +85,14 @@ struct MeetingResultsTests {
         let writer = FakeMeetingWriter()
         let results = makeResults(writer)
         defer { try? FileManager.default.removeItem(at: folder) }
-        results.names = [2: "Paul"]
+        await results.waitUntilNamesSuggested()
+        results.rename(2, to: "Paul")
 
         results.run(.minutes)
         #expect(results.isWorking)
         await results.waitUntilDone()
 
-        let request = try #require(writer.requests.first)
+        let request = try #require(writer.actions.first)
         #expect(request.transcript.contains("[00:00:03] Paul : Oui, je m'en charge."))
         #expect(request.systemPrompt.contains("Write in French."))
         #expect(request.systemPrompt.contains("owner and due date"))
@@ -91,6 +100,30 @@ struct MeetingResultsTests {
             Issue.record("unexpected output \(results.output)")
             return
         }
+    }
+
+    /// The names the conversation gives fill the empty fields, marked as
+    /// Claude's; a name the user typed stays.
+    @Test func namesSaidInTheCallAreSuggested() async {
+        let writer = FakeMeetingWriter()
+        writer.namesReply = "Voici : {\"1\": \"Julie\", \"2\": \"Marc\", \"3\": \"Personne\"}"
+        let results = MeetingResults(
+            writer: writer, language: { "fr" }, exportFolder: folder, defaults: defaults, copy: { _ in })
+        results.load(call)
+        results.rename(1, to: "Paul")
+        await results.waitUntilNamesSuggested()
+
+        #expect(results.names == [1: "Paul", 2: "Marc"])
+        #expect(results.suggestedNames == [2])
+        #expect(writer.requests.first?.systemPrompt.contains("\"2\", \"1\"") == true)
+
+        results.rename(2, to: "Marco")
+        #expect(results.suggestedNames.isEmpty)
+    }
+
+    @Test func aReplyWithoutNamesLeavesTheFieldsEmpty() {
+        #expect(MeetingAction.names(fromReply: "{\"1\": null, \"2\": \"  \"}").isEmpty)
+        #expect(MeetingAction.names(fromReply: "Je ne sais pas.").isEmpty)
     }
 
     @Test func aCustomPromptCarriesTheUsersWords() async throws {
@@ -101,7 +134,7 @@ struct MeetingResultsTests {
         results.run(.custom("Liste les chiffres cités."))
         await results.waitUntilDone()
 
-        #expect(writer.requests.first?.systemPrompt.contains("Liste les chiffres cités.") == true)
+        #expect(writer.actions.first?.systemPrompt.contains("Liste les chiffres cités.") == true)
     }
 
     @Test func aFailureIsShown() async {

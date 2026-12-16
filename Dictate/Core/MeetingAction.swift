@@ -77,4 +77,35 @@ enum MeetingAction: Hashable, Identifiable {
     static func languageName(_ code: String) -> String {
         Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code
     }
+
+    /// Asks which participant is who, when the conversation says it.
+    static func namesPrompt(participants: [Int]) -> String {
+        let keys = participants.map { "\"\($0)\"" }.joined(separator: ", ")
+        return """
+            You read the transcript of a call the user recorded. Each line reads \
+            "[hh:mm:ss] speaker : words". "\(MeetingTranscription.me)" is the user; the others are \
+            numbered: "\(MeetingTranscription.participant(1))", "\(MeetingTranscription.participant(2))"…
+
+            Find each numbered participant's name when the conversation gives it: they introduce \
+            themselves, someone calls them by it, or speaks of them in a way that leaves no doubt. \
+            Speech recognition may have misheard a name: write it as it most likely is.
+
+            Reply with a JSON object only, its keys \(keys), each value the name or null. \
+            Null whenever the transcript does not show it: never guess.
+            """
+    }
+
+    /// The names in the model's reply, by participant number; nil and empty values left out.
+    static func names(fromReply reply: String) -> [Int: String] {
+        guard let start = reply.firstIndex(of: "{"), let end = reply.lastIndex(of: "}"), start < end,
+            let object = try? JSONSerialization.jsonObject(with: Data(reply[start...end].utf8)) as? [String: Any]
+        else { return [:] }
+        var names: [Int: String] = [:]
+        for (key, value) in object {
+            guard let number = Int(key), let name = value as? String else { continue }
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { names[number] = trimmed }
+        }
+        return names
+    }
 }

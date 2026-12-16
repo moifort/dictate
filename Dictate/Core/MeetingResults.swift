@@ -20,6 +20,10 @@ final class MeetingResults {
     /// The names the user gave the participants, by number.
     var names: [Int: String] = [:]
     private(set) var output: MeetingOutput = .none
+    /// Claude is reading the transcript for the participants' names.
+    private(set) var isSuggestingNames = false
+    /// The participants whose name Claude filled in, for the user to check.
+    private(set) var suggestedNames: Set<Int> = []
     var customPrompt = ""
     /// The custom prompts kept for later calls.
     private(set) var templates: [String]
@@ -30,6 +34,7 @@ final class MeetingResults {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let copy: (String) -> Void
     @ObservationIgnored private var job: Task<Void, Never>?
+    @ObservationIgnored private var namesJob: Task<Void, Never>?
 
     nonisolated static let templatesKey = "meetingPromptTemplates"
     nonisolated static var defaultExportFolder: URL {
@@ -68,9 +73,50 @@ final class MeetingResults {
     func load(_ call: TranscribedCall) {
         guard call != self.call else { return }
         job?.cancel()
+        namesJob?.cancel()
         self.call = call
         names = [:]
+        suggestedNames = []
+        isSuggestingNames = false
         output = .none
+        suggestNames()
+    }
+
+    /// Fills in the names the conversation gives, leaving those the user
+    /// typed alone. Nothing to do with no other participant.
+    private func suggestNames() {
+        guard let call, !participants.isEmpty else { return }
+        let prompt = MeetingAction.namesPrompt(participants: participants)
+        let transcript = MeetingTranscription.text(of: call.lines)
+        isSuggestingNames = true
+        namesJob = Task {
+            defer { isSuggestingNames = false }
+            do {
+                let reply = try await writer.write(systemPrompt: prompt, transcript: transcript)
+                try Task.checkCancellation()
+                for (number, name) in MeetingAction.names(fromReply: reply)
+                where participants.contains(number) && (names[number] ?? "").isEmpty {
+                    names[number] = name
+                    suggestedNames.insert(number)
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                // Only a convenience: the fields stay empty.
+                Log.meeting.error("names not suggested: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// The user's own name for a participant: no longer a suggestion.
+    func rename(_ number: Int, to name: String) {
+        names[number] = name
+        suggestedNames.remove(number)
+    }
+
+    /// Waits for the names Claude is looking for.
+    func waitUntilNamesSuggested() async {
+        await namesJob?.value
     }
 
     func run(_ action: MeetingAction) {

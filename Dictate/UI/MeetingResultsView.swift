@@ -31,7 +31,17 @@ struct MeetingResultsView: View {
 
     private var participants: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Participants").font(.headline)
+            HStack(spacing: 8) {
+                Text("Participants").font(.headline)
+                if results.isSuggestingNames {
+                    ProgressView().controlSize(.small)
+                    Text("Claude cherche les prénoms…").font(.callout).foregroundStyle(.secondary)
+                } else if !results.suggestedNames.isEmpty {
+                    Label("Prénoms proposés par Claude d'après la conversation : vérifiez-les.", systemImage: "sparkles")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
             ForEach(results.participants, id: \.self) { number in
                 HStack {
                     Text(MeetingTranscription.participant(number))
@@ -121,7 +131,7 @@ struct MeetingResultsView: View {
     }
 
     private func name(_ number: Int) -> Binding<String> {
-        Binding(get: { results.names[number] ?? "" }, set: { results.names[number] = $0 })
+        Binding(get: { results.names[number] ?? "" }, set: { results.rename(number, to: $0) })
     }
 
     /// "16 déc. 2026 à 13:21 · 1 min 10 s"
