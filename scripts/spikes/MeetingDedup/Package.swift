@@ -19,5 +19,9 @@ let package = Package(
             name: "MeetingRecord",
             dependencies: [.product(name: "DictateKit", package: "DictateKit")]
         ),
+        .executableTarget(
+            name: "MeetingTranscribe",
+            dependencies: [.product(name: "DictateKit", package: "DictateKit")]
+        ),
     ]
 )

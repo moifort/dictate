@@ -57,6 +57,28 @@ public actor ParakeetEngine {
         return (Transcription(text: text, words: Transcription.words(fromTokens: tokens)), timings)
     }
 
+    /// A recorded file of any length, read from disk in chunks past
+    /// FluidAudio's threshold: an hour of a call never sits in memory.
+    /// Empty for a file too short or silent to hold speech.
+    public func transcribe(file url: URL, language: String) async throws -> [MeetingWord] {
+        try await load()
+        guard let manager else { return [] }
+        var decoderState = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
+        let result: ASRResult
+        do {
+            result = try await manager.transcribe(url, decoderState: &decoderState, language: Language(rawValue: language))
+        } catch ASRError.invalidAudioData {
+            return []
+        }
+        let tokens = (result.tokenTimings ?? []).map {
+            (
+                piece: UnknownTokens.restored($0.token), start: Double($0.startTime), end: Double($0.endTime),
+                confidence: $0.confidence
+            )
+        }
+        return MeetingTranscript.words(fromTokens: tokens)
+    }
+
     private static func keepingUnknownTokens(_ models: AsrModels) -> AsrModels {
         AsrModels(
             encoder: models.encoder, preprocessor: models.preprocessor, decoder: models.decoder, joint: models.joint,
