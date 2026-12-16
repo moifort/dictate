@@ -26,6 +26,17 @@ struct MeetingTranscriptionTests {
         #expect(text == "[00:00:00] Moi : Bonjour.\n[00:12:03] Participant 2 : Salut.\n")
     }
 
+    @Test func namesReplaceTheParticipantsNumbers() {
+        let lines = [
+            MeetingLine(start: 0, speaker: .participant(1), text: "Oui."),
+            MeetingLine(start: 2, speaker: .participant(2), text: "Non."),
+        ]
+
+        #expect(
+            MeetingTranscription.text(of: lines, names: [1: " Paul ", 2: " "])
+                == "[00:00:00] Paul : Oui.\n[00:00:02] Participant 2 : Non.\n")
+    }
+
     @Test func theTextIsWrittenNextToTheAudio() async throws {
         let transcription = MeetingTranscription { _ in [MeetingLine(start: 1, speaker: .me, text: "Test.")] }
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -35,7 +46,8 @@ struct MeetingTranscriptionTests {
         await transcription.waitUntilDone()
 
         let file = folder.appending(path: MeetingTranscription.fileName)
-        #expect(transcription.state == .done(file))
+        let lines = [MeetingLine(start: 1, speaker: .me, text: "Test.")]
+        #expect(transcription.state == .done(TranscribedCall(recording: try recording(), lines: lines, file: file)))
         #expect(try String(contentsOf: file, encoding: .utf8) == "[00:00:01] Moi : Test.\n")
     }
 

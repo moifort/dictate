@@ -105,8 +105,8 @@ struct MenuContent: View {
             EmptyView()
         case .transcribing:
             Text("Transcription de l'appel…")
-        case .done(let file):
-            Button("Afficher la transcription de l'appel") { NSWorkspace.shared.open(file) }
+        case .done(let call):
+            Button("Afficher les résultats de l'appel…") { model.meetingWindow.show(call) }
         case .failed(let message):
             Text("Transcription impossible : \(message)")
         }

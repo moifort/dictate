@@ -14,6 +14,7 @@ final class AppModel {
     /// Records a call, both sides; dictation pauses meanwhile.
     let meeting = MeetingController(recorder: MeetingRecorder())
     let meetingTranscription: MeetingTranscription
+    let meetingWindow: MeetingWindow
     /// Offers to record a Meet call in front, never starts one.
     let meetingDetector: MeetingDetector
     let indicator: RecordingIndicator
@@ -109,6 +110,16 @@ final class AppModel {
         )
         meetingDetector = MeetingDetector(reader: focus, isRecording: { [meeting] in meeting.isActive })
         meeting.onFinished = { [meetingTranscription] in meetingTranscription.transcribe($0) }
+        let meetingWindow = MeetingWindow(
+            results: MeetingResults(
+                writer: MeetingWriter(
+                    access: { settings.claudeAccess }, locate: { claudeCLI.locate() },
+                    apiKey: { settings.apiKey(.anthropic) }
+                ),
+                language: { settings.language }
+            ))
+        self.meetingWindow = meetingWindow
+        meetingTranscription.onDone = { meetingWindow.show($0) }
         indicator = RecordingIndicator(controller: controller, recorder: recorder, meeting: meeting, detector: meetingDetector)
         if let flash = ScreenshotMode.flash, flash.hasPrefix("claudeDisconnected") {
             indicator.show(.pasted(raw: flash.hasSuffix("Raw")), reviewerProblem: String(localized: "Claude déconnecté"))

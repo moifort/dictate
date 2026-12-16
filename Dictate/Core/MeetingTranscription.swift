@@ -2,11 +2,18 @@ import DictateKit
 import Foundation
 import Observation
 
+/// A call once transcribed.
+struct TranscribedCall: Equatable {
+    var recording: MeetingRecording
+    var lines: [MeetingLine]
+    /// The text file written next to the call's audio.
+    var file: URL
+}
+
 enum MeetingTranscriptionState: Equatable {
     case idle
     case transcribing
-    /// The text file written next to the call's audio.
-    case done(URL)
+    case done(TranscribedCall)
     case failed(String)
 }
 
@@ -20,6 +27,8 @@ final class MeetingTranscription {
 
     @ObservationIgnored private let lines: (MeetingRecording) async throws -> [MeetingLine]
     @ObservationIgnored private var work: Task<Void, Never>?
+    /// Once per call transcribed, to show its results.
+    @ObservationIgnored var onDone: ((TranscribedCall) -> Void)?
 
     init(lines: @escaping (MeetingRecording) async throws -> [MeetingLine]) {
         self.lines = lines
@@ -33,10 +42,12 @@ final class MeetingTranscription {
             await previous?.value
             state = .transcribing
             do {
-                let text = Self.text(of: try await lines(recording))
+                let lines = try await lines(recording)
                 let file = recording.folder.appending(path: Self.fileName)
-                try Data(text.utf8).write(to: file, options: .atomic)
-                state = .done(file)
+                try Data(Self.text(of: lines).utf8).write(to: file, options: .atomic)
+                let call = TranscribedCall(recording: recording, lines: lines, file: file)
+                state = .done(call)
+                onDone?(call)
             } catch {
                 Log.meeting.error("call transcription failed: \(error.localizedDescription, privacy: .public)")
                 ErrorReporter.capture(error, "call transcription failed", category: "meeting")
@@ -50,13 +61,20 @@ final class MeetingTranscription {
         await work?.value
     }
 
-    /// "[00:12:03] Moi : …", one line per turn.
-    static func text(of lines: [MeetingLine]) -> String {
+    static var me: String { String(localized: "Moi") }
+
+    static func participant(_ number: Int) -> String { String(localized: "Participant \(number)") }
+
+    /// "[00:12:03] Moi : …", one line per turn; `names` replaces the
+    /// participants' numbers with the names the user gave them.
+    static func text(of lines: [MeetingLine], names: [Int: String] = [:]) -> String {
         lines.map { line in
             let speaker =
                 switch line.speaker {
-                case .me: String(localized: "Moi")
-                case .participant(let number): String(localized: "Participant \(number)")
+                case .me: me
+                case .participant(let number):
+                    names[number].map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
+                        ?? participant(number)
                 }
             return "[\(MeetingTranscript.timestamp(line.start))] \(speaker) : \(line.text)\n"
         }.joined()
