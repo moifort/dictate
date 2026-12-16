@@ -128,8 +128,16 @@ say at once ("oui") would be lost on the user's side.
    - FluidAudio's offline diarizer (VBx, 21 MB of models fetched on first
      use) numbers the other voices in the order they first speak; a word
      goes to the turn holding it, else the nearest.
+   - Echo the text matching misses (misheard on one track: "comptes" for
+     "points") goes by its level: on the 15:05 call the echo reached the
+     microphone about 45 dB under the system track, the user's words over
+     a silent system. Each call's gap comes from the echo found by text;
+     a word under a loud system and within 6 dB of that gap is echo
+     (`LevelEnvelope`, 20 ms frames read in chunks). 5 more echo words gone
+     on that call, 3 on the 14:53 one, none of the user's.
    - Both sides interleave by time; a speaker change or 2 s of silence
-     starts a new `[00:12:03] Moi : …` line.
+     starts a new `[00:12:03] Moi : …` line. Three words or fewer said over
+     someone who goes on are an aside, set after that speech.
    - The 60 s Meet call: 2.5 s on the M1 Pro, every echo word gone, the
      user's words all kept. `MeetingTranscribe` in the spike package runs
      it on any call folder.

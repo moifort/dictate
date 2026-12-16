@@ -115,6 +115,61 @@ struct MeetingTranscriptTests {
         #expect(lines.map(\.start) == [0.0, 5.0])
     }
 
+    /// "on", "attend" said over a participant who goes on: the
+    /// participant's sentence stays whole, the aside comes after it.
+    @Test func aShortAsideComesAfterTheSpeechItInterrupts() {
+        let others = [word("Est-ce", 62.4), word("qu'on", 62.6), word("m'entend ?", 63.0), word("Voilà.", 64.3)]
+        let me = [word("bon,", 62.7)]
+
+        let lines = MeetingTranscript.lines(me: me, others: others, turns: [])
+
+        #expect(
+            lines == [
+                MeetingLine(start: 62.4, speaker: .participant(1), text: "Est-ce qu'on m'entend ? Voilà."),
+                MeetingLine(start: 62.7, speaker: .me, text: "bon,"),
+            ])
+    }
+
+    /// More than a few words, or the other one does not resume: a turn of its own.
+    @Test func aLongerInterruptionIsATurn() {
+        let others = [word("Alors", 0), word("voilà.", 0.4), word("Oui.", 3)]
+        let me = [word("Attends,", 0.8), word("je", 1.1), word("reprends", 1.4), word("ça.", 1.8)]
+
+        let lines = MeetingTranscript.lines(me: me, others: others, turns: [])
+
+        #expect(lines.map(\.speaker) == [.participant(1), .me, .participant(1)])
+    }
+
+    // MARK: Echo by level
+
+    /// Levels measured on a Meet call (dB): the echo 43 to 48 under the
+    /// system track; "comptes" and "loger", misheard echo, the same; the
+    /// user's words over a silent system.
+    @Test func echoMisheardIsCaughtByItsLevel() throws {
+        let echoed = [(-69.0, -26.0), (-64, -18), (-64, -19), (-65, -20), (-67, -22), (-67, -20)]
+            .map { WordLevel(microphone: $0.0, system: $0.1) }
+        let gap = try #require(MeetingTranscript.echoGap(of: echoed))
+        #expect(gap > 43 && gap < 48)
+
+        let words = [word("comptes,", 74.5), word("loger", 81.1), word("Tout", 91.5), word("on", 64.2)]
+        let levels: [Double: WordLevel] = [
+            74.5: WordLevel(microphone: -66, system: -18),
+            81.1: WordLevel(microphone: -66, system: -19),
+            91.5: WordLevel(microphone: -61, system: -94),
+            // Louder on the microphone than echo: the user, over the call.
+            64.2: WordLevel(microphone: -60, system: -25),
+        ]
+
+        let kept = MeetingTranscript.removingQuietEcho(from: words, levels: { levels[$0.start]! }, echoGap: gap)
+
+        #expect(kept.map(\.text) == ["Tout", "on"])
+    }
+
+    /// With headphones nothing echoes: no gap to go by, nothing removed.
+    @Test func withoutEchoTheLevelIsUnknown() {
+        #expect(MeetingTranscript.echoGap(of: [WordLevel(microphone: -70, system: -25)]) == nil)
+    }
+
     @Test func timestampsCountHoursMinutesAndSeconds() {
         #expect(MeetingTranscript.timestamp(0) == "00:00:00")
         #expect(MeetingTranscript.timestamp(723.9) == "00:12:03")

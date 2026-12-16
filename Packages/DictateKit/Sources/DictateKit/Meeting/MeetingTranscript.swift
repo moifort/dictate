@@ -16,6 +16,17 @@ public nonisolated struct MeetingWord: Equatable, Sendable {
     }
 }
 
+/// A word's loudness on each track, in dB.
+public nonisolated struct WordLevel: Equatable, Sendable {
+    public var microphone: Double
+    public var system: Double
+
+    public init(microphone: Double, system: Double) {
+        self.microphone = microphone
+        self.system = system
+    }
+}
+
 /// A stretch of the system track the diarizer gave to one voice.
 public nonisolated struct SpeakerTurn: Equatable, Sendable {
     /// The diarizer's own label: only tells voices apart.
@@ -150,6 +161,39 @@ public nonisolated enum MeetingTranscript {
         return 1 - Double(previous[b.count]) / Double(max(a.count, b.count))
     }
 
+    // MARK: Echo by level
+
+    /// Past text matching, the echo left is words heard differently on the
+    /// two tracks ("comptes" for "points"). They keep the echo's mark: on a
+    /// Meet call they reached the microphone about 45 dB under their level
+    /// on the system track, the user's own words while the system was silent.
+    /// A word is echo when the system is loud over it and the microphone no
+    /// louder than the echo found by text, give or take `echoMargin`.
+    public static let echoMargin = 6.0
+    /// Under this, the system track is silent over the word: no echo to fear.
+    public static let loudSystem = -50.0
+    /// Fewer echoed words than this, and the level of the echo is not known.
+    public static let echoSamples = 5
+
+    /// How far under the system track the echo reaches the microphone, in
+    /// dB: the median gap over the words the text matching found. Nil with
+    /// too few of them, as with headphones.
+    public static func echoGap(of echoed: [WordLevel]) -> Double? {
+        let gaps = echoed.filter { $0.system >= loudSystem }.map { $0.system - $0.microphone }.sorted()
+        guard gaps.count >= echoSamples else { return nil }
+        return gaps[gaps.count / 2]
+    }
+
+    /// The words whose levels mark them as echo, given the call's echo gap.
+    public static func removingQuietEcho(
+        from words: [MeetingWord], levels: (MeetingWord) -> WordLevel, echoGap: Double, margin: Double = echoMargin
+    ) -> [MeetingWord] {
+        words.filter { word in
+            let level = levels(word)
+            return level.system < loudSystem || level.system - level.microphone < echoGap - margin
+        }
+    }
+
     // MARK: Noise
 
     /// Below this, a word of the system track is noise, not a participant.
@@ -169,8 +213,14 @@ public nonisolated enum MeetingTranscript {
     /// Past this silence, one speaker's words start a new timed line.
     public static let linePause = 2.0
 
+    /// At most this many words said over someone else's speech, who then
+    /// goes on, are an aside: they come after that speech rather than cut it.
+    public static let asideWords = 3
+
     /// Both sides' words as timed lines. `others` are the system track's
     /// words, echo already removed from `me`; `turns` tell the voices apart.
+    /// A speaker's words run on until someone else speaks, or `pause` of
+    /// silence; a short aside ("oui", "d'accord") over them is set after.
     public static func lines(
         me: [MeetingWord], others: [MeetingWord], turns: [SpeakerTurn], pause: Double = linePause
     ) -> [MeetingLine] {
@@ -178,19 +228,62 @@ public nonisolated enum MeetingTranscript {
         let spoken =
             me.map { (word: $0, speaker: MeetingSpeaker.me) }
             + others.map { (word: $0, speaker: speaker(of: $0, turns: turns, numbers: numbers)) }
-        var lines: [MeetingLine] = []
-        // The end of the current line's last word.
-        var lastEnd = -Double.infinity
+        // Runs of one speaker's consecutive words.
+        var runs: [Run] = []
         for (word, speaker) in spoken.sorted(by: { $0.word.start < $1.word.start }) {
-            if let last = lines.last, last.speaker == speaker, word.start - lastEnd <= pause {
-                lines[lines.count - 1].text += " " + word.text
-                lastEnd = max(lastEnd, word.end)
+            if runs.last?.speaker == speaker {
+                runs[runs.count - 1].words.append(word)
             } else {
-                lines.append(MeetingLine(start: word.start, speaker: speaker, text: word.text))
-                lastEnd = word.end
+                runs.append(Run(speaker: speaker, words: [word]))
+            }
+        }
+        // Asides set after the speech they interrupt.
+        var ordered: [Run] = []
+        var current: Run?
+        var asides: [Run] = []
+        for (index, run) in runs.enumerated() {
+            guard var speech = current else {
+                current = run
+                continue
+            }
+            if run.speaker == speech.speaker {
+                speech.words += run.words
+                current = speech
+                continue
+            }
+            if run.words.count <= asideWords, index + 1 < runs.count, runs[index + 1].speaker == speech.speaker,
+                let resumes = runs[index + 1].words.first?.start, let stopped = speech.words.last?.end,
+                resumes - stopped <= pause
+            {
+                asides.append(run)
+                continue
+            }
+            ordered.append(speech)
+            ordered += asides
+            asides = []
+            current = run
+        }
+        if let current { ordered.append(current) }
+        ordered += asides
+        // Each run cut at its long pauses.
+        var lines: [MeetingLine] = []
+        for run in ordered {
+            var lastEnd = -Double.infinity
+            for word in run.words {
+                if word.start - lastEnd <= pause, let last = lines.last, last.speaker == run.speaker {
+                    lines[lines.count - 1].text += " " + word.text
+                } else {
+                    lines.append(MeetingLine(start: word.start, speaker: run.speaker, text: word.text))
+                }
+                lastEnd = max(lastEnd, word.end)
             }
         }
         return lines
+    }
+
+    private struct Run {
+        var speaker: MeetingSpeaker
+        var words: [MeetingWord]
     }
 
     /// Each diarizer label's participant number, in the order they first speak.

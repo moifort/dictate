@@ -61,17 +61,38 @@ public final class MeetingTranscriber: Sendable {
                 Log.meeting.error("diarization failed: \(error.localizedDescription, privacy: .public)")
             }
         }
-        let me = MeetingTranscript.removingEcho(from: microphone, heardIn: system, language: language)
+        let matched = MeetingTranscript.removingEcho(from: microphone, heardIn: system, language: language)
+        let me = Self.removingQuietEcho(from: microphone, matched: matched, recording: recording)
         let speakers = Set(turns.map(\.speaker)).count
         Log.meeting.info(
             """
             transcribed \(recording.duration.components.seconds) s in \((transcribed - start).milliseconds) ms, \
             diarized in \((clock.now - transcribed).milliseconds) ms: \(microphone.count) microphone words, \
-            \(microphone.count - me.count) of them echo, \(system.count) system words (\(heard.count - system.count) noise), \(speakers) voices
+            \(microphone.count - matched.count) of them echo by text, \(matched.count - me.count) by level, \
+            \(system.count) system words (\(heard.count - system.count) noise), \(speakers) voices
             """)
         // Its own copy of the model, for dictation not to wait behind an hour
         // of audio: freed until the next call.
         await engine.unload()
         return MeetingTranscript.lines(me: me, others: system, turns: turns)
+    }
+
+    /// The echo the text missed, found by its level against the echo the
+    /// text found. Left as it is when the levels cannot be read.
+    private nonisolated static func removingQuietEcho(
+        from microphone: [MeetingWord], matched: [MeetingWord], recording: MeetingRecording
+    ) -> [MeetingWord] {
+        guard let micLevels = try? LevelEnvelope(file: recording.microphone),
+            let systemLevels = try? LevelEnvelope(file: recording.system)
+        else { return matched }
+        let level = { (word: MeetingWord) in
+            WordLevel(
+                microphone: micLevels.level(from: word.start, to: word.end),
+                system: systemLevels.level(from: word.start, to: word.end)
+            )
+        }
+        let echoed = microphone.filter { !matched.contains($0) }
+        guard let gap = MeetingTranscript.echoGap(of: echoed.map(level)) else { return matched }
+        return MeetingTranscript.removingQuietEcho(from: matched, levels: level, echoGap: gap)
     }
 }
