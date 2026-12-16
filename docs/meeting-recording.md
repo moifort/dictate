@@ -112,12 +112,27 @@ say at once ("oui") would be lost on the user's side.
    buffer by its host time and write the gaps as silence, so the two tracks
    share one timeline (checked: same length, words within 0.1 s).
    `scripts/spikes/MeetingDedup` also has `MeetingRecord` to try it.
-2. Recording state in `DictationController`: the key shows the paused
+2. Done: recording state in `DictationController`: the key shows the paused
    message; the pill shows the recording and its duration, with stop.
-3. Meet detection from the active tab URL (`ActiveWindow`).
-4. Transcription of the files (`AsrManager.transcribe(url:)`, disk-backed
-   past its threshold), diarization of the output track, merge by
-   timestamp into `[00:12:03] Me: …` lines.
+3. Done: Meet detection from the front tab's URL and title (browsers only,
+   not in the App Store build), offered once per meeting code.
+4. Done: `MeetingTranscriber` in DictateKit, run by `MeetingTranscription`
+   once a call stops; it writes `transcription.txt` in the call's folder.
+   - Both tracks go through `AsrManager.transcribe(url:)`, disk-backed past
+     its threshold, on a second copy of Parakeet freed afterwards, so
+     dictation never waits behind an hour of audio.
+   - System words under 0.5 confidence are dropped: on the 69 % Meet call
+     the faint return of the user's voice on the output came out as English
+     words at 0.05 to 0.37, the participants at 0.96 and up.
+   - Echo off the microphone's words (`MeetingTranscript.removingEcho`).
+   - FluidAudio's offline diarizer (VBx, 21 MB of models fetched on first
+     use) numbers the other voices in the order they first speak; a word
+     goes to the turn holding it, else the nearest.
+   - Both sides interleave by time; a speaker change or 2 s of silence
+     starts a new `[00:12:03] Moi : …` line.
+   - The 60 s Meet call: 2.5 s on the M1 Pro, every echo word gone, the
+     user's words all kept. `MeetingTranscribe` in the spike package runs
+     it on any call folder.
 5. Results window: the actions above, Claude CLI one-shot, Markdown export.
 6. Long-form quality check on real French meetings (seams between the
    15 s windows, see FluidAudio's `Documentation/ASR/LongTranscription.md`).
