@@ -63,8 +63,8 @@ final class MeetingController {
                 return
             }
             lastError = nil
+            // MeetingRecorder logs the start and the stop.
             phase = .recording(since: now())
-            Log.meeting.info("meeting recording started")
             if stopRequested { stop() }
         }
     }
@@ -79,7 +79,6 @@ final class MeetingController {
             phase = .idle
             guard let recording = recorder.stop() else { return }
             lastRecording = recording
-            Log.meeting.info("meeting recording stopped after \(recording.duration.components.seconds) s")
             onFinished?(recording)
         }
     }
