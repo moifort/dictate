@@ -133,6 +133,12 @@ say at once ("oui") would be lost on the user's side.
    - The 60 s Meet call: 2.5 s on the M1 Pro, every echo word gone, the
      user's words all kept. `MeetingTranscribe` in the spike package runs
      it on any call folder.
+   - Open question: a Meet call in Safari left the output track silent
+     (2026-12-16 13:21). Safari plays the call through Apple's voice
+     processing (`VPAUAggregateAudioDevice` in the WebKit GPU process); an
+     ordinary Safari video, and voice processing in another process, are
+     captured. Chrome calls are. Untested: a tap on the WebKit GPU
+     processes only during a Safari call.
 5. Results window: the actions above, Claude CLI one-shot, Markdown export.
 6. Long-form quality check on real French meetings (seams between the
    15 s windows, see FluidAudio's `Documentation/ASR/LongTranscription.md`).
