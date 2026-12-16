@@ -31,6 +31,8 @@ nonisolated struct AppPaths: Equatable, Sendable {
     /// `~/Library/Application Support/Dictate`.
     var root: URL { library.appending(path: "Application Support/Dictate", directoryHint: .isDirectory) }
     var models: URL { root.appending(path: "Models", directoryHint: .isDirectory) }
+    /// The two audio tracks of each recorded call, one folder per call.
+    var meetings: URL { root.appending(path: "Meetings", directoryHint: .isDirectory) }
     var statistics: URL { root.appending(path: "Statistics/\(identifier).jsonl") }
     var corpus: URL { root.appending(path: "Corpus/\(identifier)", directoryHint: .isDirectory) }
     var vocabularySuggestions: URL { root.appending(path: "Vocabulary/\(identifier)/suggestions.json") }

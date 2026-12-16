@@ -26,6 +26,8 @@ enum DictationOutcome: Equatable {
     case unheard
     /// `fn` pressed while the engine's model is still downloading or loading.
     case modelLoading(TranscriptionEngine)
+    /// `fn` pressed while a call is being recorded: dictation waits for its end.
+    case pausedForMeeting
     case failed(String)
 }
 
@@ -75,6 +77,8 @@ final class DictationController {
         var shareFieldContext: () -> Bool = { true }
         /// The engine whose model is not in memory yet, nil once dictation can start.
         var loadingEngine: () -> TranscriptionEngine? = { nil }
+        /// Whether a call is being recorded: dictation pauses until it ends.
+        var meetingInProgress: () -> Bool = { false }
         /// The bundle IDs of the apps where Return is pressed after the paste.
         var autoSendApps: () -> Set<String> = { [] }
         /// Whether to hand each pasted dictation, audio included, to `onSample`.
@@ -176,6 +180,7 @@ final class DictationController {
         case .pressed:
             // Earlier dictations still being processed do not hold the microphone.
             guard capture == .idle else { return }
+            if settings.meetingInProgress() { return finish(.pausedForMeeting) }
             // Recording now would only stall on transcription: say why instead.
             if let engine = settings.loadingEngine() { return finish(.modelLoading(engine)) }
             cutTail()

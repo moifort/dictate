@@ -33,6 +33,8 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Polyforms</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Dictate enregistre le son du Mac pendant un appel que vous enregistrez, pour transcrire ce que disent les autres participants.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Dictate enregistre votre voix pendant que vous maintenez la touche de dictée, pour la transcrire sur ce Mac.</string>
 </dict>

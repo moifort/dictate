@@ -24,6 +24,8 @@ struct MenuContent: View {
             Button("Terminer la configuration…") { open { openWindow(.setup) } }
         }
         Divider()
+        meetingItems
+        Divider()
         Button("Statistiques…") { open { openWindow(.stats) } }
         if model.settings.suggestVocabulary {
             let suggestions = model.pendingVocabularySuggestions
@@ -80,6 +82,27 @@ struct MenuContent: View {
                         Task { await updater.check() }
                     }
                 }
+            }
+        }
+    }
+
+    /// Start or stop a call's recording, and find the last one.
+    @ViewBuilder private var meetingItems: some View {
+        let meeting = model.meeting
+        switch meeting.phase {
+        case .idle:
+            Button("Enregistrer l'appel") { meeting.start() }
+            if let error = meeting.lastError {
+                Text(error)
+            }
+        case .starting:
+            Text("Enregistrement de l'appel…")
+        case .recording:
+            Button("Arrêter l'enregistrement de l'appel") { meeting.stop() }
+        }
+        if let recording = meeting.lastRecording, !meeting.isActive {
+            Button("Afficher le dernier appel dans le Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([recording.folder])
             }
         }
     }

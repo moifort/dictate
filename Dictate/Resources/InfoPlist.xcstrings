@@ -1,6 +1,162 @@
 {
   "sourceLanguage" : "fr",
   "strings" : {
+    "NSAudioCaptureUsageDescription" : {
+      "comment" : "Privacy - Audio Capture Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate записва звука на Mac по време на разговор, който записвате, за да транскрибира думите на другите участници."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate nahrává zvuk Macu během hovoru, který nahráváte, aby přepsal, co říkají ostatní účastníci."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate optager lyden fra Mac under et opkald, du optager, for at transskribere, hvad de andre deltagere siger."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate nimmt den Ton des Mac während eines Anrufs auf, den Sie aufzeichnen, um zu transkribieren, was die anderen Teilnehmenden sagen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Dictate καταγράφει τον ήχο του Mac κατά τη διάρκεια μιας κλήσης που εγγράφετε, για να μεταγράψει όσα λένε οι άλλοι συμμετέχοντες."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate records the Mac’s sound during a call you record, to transcribe what the other participants say."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate graba el sonido del Mac durante una llamada que grabas, para transcribir lo que dicen los demás participantes."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate salvestab Maci heli kõne ajal, mida salvestate, et kirjutada üles, mida teised osalejad ütlevad."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate tallentaa Macin äänen tallentamasi puhelun aikana litteroidakseen, mitä muut osallistujat sanovat."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate enregistre le son du Mac pendant un appel que vous enregistrez, pour transcrire ce que disent les autres participants."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate snima zvuk Maca tijekom poziva koji snimate kako bi prepisao što govore ostali sudionici."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Dictate rögzíti a Mac hangját az Ön által rögzített hívás alatt, hogy leírja, mit mondanak a többi résztvevők."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate registra l’audio del Mac durante una chiamata che registri, per trascrivere ciò che dicono gli altri partecipanti."
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Dictate“ įrašo „Mac“ garsą jūsų įrašomo skambučio metu, kad perrašytų, ką sako kiti dalyviai."
+          }
+        },
+        "lv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate ieraksta Mac skaņu jūsu ierakstītā zvana laikā, lai transkribētu, ko saka pārējie dalībnieki."
+          }
+        },
+        "mt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate jirrekordja l-ħoss tal-Mac waqt sejħa li tirrekordja, biex jittraskrivi dak li jgħidu l-parteċipanti l-oħra."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate neemt het geluid van de Mac op tijdens een gesprek dat je opneemt, om uit te schrijven wat de andere deelnemers zeggen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate nagrywa dźwięk z Maca podczas nagrywanej rozmowy, aby przepisać, co mówią pozostali uczestnicy."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Dictate grava o som do Mac durante uma chamada que grava, para transcrever o que dizem os outros participantes."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate înregistrează sunetul Mac-ului în timpul unui apel pe care îl înregistrați, pentru a transcrie ce spun ceilalți participanți."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate записывает звук Mac во время записываемого вами звонка, чтобы расшифровать слова других участников."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate nahráva zvuk Macu počas hovoru, ktorý nahrávate, aby prepísal, čo hovoria ostatní účastníci."
+          }
+        },
+        "sl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate snema zvok Maca med klicem, ki ga snemate, da prepiše, kaj govorijo drugi udeleženci."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate spelar in Macens ljud under ett samtal som du spelar in, för att transkribera vad de andra deltagarna säger."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate записує звук Mac під час дзвінка, який ви записуєте, щоб розшифрувати слова інших учасників."
+          }
+        }
+      }
+    },
     "NSMicrophoneUsageDescription" : {
       "comment" : "Privacy - Microphone Usage Description",
       "extractionState" : "extracted_with_value",

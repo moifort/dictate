@@ -21,6 +21,7 @@ struct DictationControllerTests {
         shareFieldContext: Bool = true,
         reviewer: Reviewer? = .claude,
         loadingEngine: TranscriptionEngine? = nil,
+        meetingInProgress: Bool = false,
         maximumRecording: Duration = .seconds(60),
         guardReplies: Bool = false,
         transcriptionTimeout: Duration = .seconds(30),
@@ -49,6 +50,7 @@ struct DictationControllerTests {
                 enhancementEnabled: { enhancementEnabled },
                 shareFieldContext: { shareFieldContext },
                 loadingEngine: { loadingEngine },
+                meetingInProgress: { meetingInProgress },
                 diverges: diverges
             ),
             timing: .init(
@@ -131,6 +133,19 @@ struct DictationControllerTests {
         #expect(controller.phase == .idle)
         #expect(!fakes.recorder.isRecording)
         #expect(controller.lastOutcome == .modelLoading(.parakeet))
+        controller.handle(.released)
+        #expect(controller.phase == .idle)
+    }
+
+    /// A call being recorded holds the microphone and the user's attention:
+    /// the key says why it does nothing.
+    @Test func pressDuringAMeetingRecordingSaysDictationIsPaused() async {
+        let (controller, fakes) = makeController(meetingInProgress: true)
+        controller.handle(.pressed)
+        await controller.waitUntilStarted()
+        #expect(controller.phase == .idle)
+        #expect(!fakes.recorder.isRecording)
+        #expect(controller.lastOutcome == .pausedForMeeting)
         controller.handle(.released)
         #expect(controller.phase == .idle)
     }

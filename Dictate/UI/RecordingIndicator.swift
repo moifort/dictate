@@ -15,6 +15,8 @@ final class RecordingIndicator {
         case failed(String)
         /// `fn` pressed before the engine's model is in memory.
         case loading(TranscriptionEngine)
+        /// The key was pressed while a call is being recorded.
+        case pausedForMeeting
         /// The chosen reviewer cannot answer until the user acts or its limit
         /// resets (`problem`: "Claude déconnecté", "Clé OpenAI refusée"…):
         /// Apple Intelligence reviewed the text instead, or it went in raw.
@@ -29,11 +31,12 @@ final class RecordingIndicator {
     }
 
     private let controller: DictationController
+    private let meeting: MeetingController
     private let state = State()
     /// Created on the first presentation and replaced on every later one, see
     /// `presentOnActiveScreen`.
     private var panel: IndicatorPanel?
-    private let content: NSHostingView<IndicatorView>
+    private let content: IndicatorHostingView
     private var flashTask: Task<Void, Never>?
     private var hideTask: Task<Void, Never>?
     private var visibilityTask: Task<Void, Never>?
@@ -47,10 +50,11 @@ final class RecordingIndicator {
     /// it takes longer, so a normal press goes straight to the waves.
     static let startingDelay: Duration = .milliseconds(300)
 
-    init(controller: DictationController, recorder: AudioRecorder) {
+    init(controller: DictationController, recorder: AudioRecorder, meeting: MeetingController) {
         self.controller = controller
-        content = NSHostingView(
-            rootView: IndicatorView(controller: controller, recorder: recorder, state: state)
+        self.meeting = meeting
+        content = IndicatorHostingView(
+            rootView: IndicatorView(controller: controller, recorder: recorder, meeting: meeting, state: state)
         )
         observeVisibility()
     }
@@ -68,6 +72,7 @@ final class RecordingIndicator {
             case .unheard: .unheard
             case .failed(let message): .failed(message)
             case .modelLoading(let engine): .loading(engine)
+            case .pausedForMeeting: .pausedForMeeting
             case .pasted, .discarded: nil
             }
         guard let flash else { return }
@@ -78,7 +83,7 @@ final class RecordingIndicator {
             let duration: Duration =
                 switch flash {
                 case .copied, .unheard: .seconds(1.6)
-                case .loading: .seconds(2.5)
+                case .loading, .pausedForMeeting: .seconds(2.5)
                 case .failed: .seconds(3)
                 case .reviewerUnavailable: .seconds(4)
                 }
@@ -89,7 +94,8 @@ final class RecordingIndicator {
     }
 
     private var shouldBeVisible: Bool {
-        switch controller.phase {
+        if meeting.isActive { return true }
+        return switch controller.phase {
         case .idle: state.flash != nil
         case .starting: state.isStartingSlowly || !controller.pending.isEmpty || state.flash != nil
         case .recording, .transcribing, .enhancing: true
@@ -100,12 +106,12 @@ final class RecordingIndicator {
     /// re-registers itself after each change can drop a link and leave the pill
     /// hidden for the rest of the session.
     private func observeVisibility() {
-        let changes = Observations { [controller, state] in
-            (controller.phase, controller.pending.isEmpty, state.flash, state.isStartingSlowly)
+        let changes = Observations { [controller, state, meeting] in
+            (controller.phase, controller.pending.isEmpty, state.flash, state.isStartingSlowly, meeting.phase)
         }
         visibilityTask = Task { [weak self] in
             var previous = DictationPhase.idle
-            for await (phase, _, _, _) in changes {
+            for await (phase, _, _, _, _) in changes {
                 guard let self else { return }
                 // A new press clears what is left of an earlier flash; one
                 // that comes during the recording stays beside the waves.
@@ -116,6 +122,7 @@ final class RecordingIndicator {
                 previous = phase
                 updateStartingDelay(phase: phase)
                 updateVisibility()
+                updateClicks()
             }
         }
     }
@@ -166,6 +173,12 @@ final class RecordingIndicator {
         }
     }
 
+    /// The pill lets clicks through, so it never stands between the user and
+    /// their field, except while a call records: its stop button must work.
+    private func updateClicks() {
+        panel?.ignoresMouseEvents = !meeting.isActive
+    }
+
     /// Follows the screen the user is typing on: the one holding the focused
     /// window, else the one under the mouse.
     private func presentOnActiveScreen() {
@@ -181,6 +194,7 @@ final class RecordingIndicator {
         let visible = screen.visibleFrame
         let origin = CGPoint(x: visible.midX - Self.size.width / 2, y: visible.minY + 16)
         let panel = replacePanel()
+        panel.ignoresMouseEvents = !meeting.isActive
         panel.setFrameOrigin(origin)
         panel.orderFrontRegardless()
         Log.indicator.info("presented at \(origin.x), \(origin.y) on \(screen.localizedName)")
@@ -199,6 +213,12 @@ final class RecordingIndicator {
         old?.close()
         return new
     }
+}
+
+/// Takes the click that brings the panel forward, which never becomes key:
+/// otherwise the stop button would need two.
+private final class IndicatorHostingView: NSHostingView<IndicatorView> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 /// Never takes focus and lets clicks through, so `Cmd+V` reaches the user's field.
@@ -228,10 +248,15 @@ private final class IndicatorPanel: NSPanel {
 private struct IndicatorView: View {
     let controller: DictationController
     let recorder: AudioRecorder
+    let meeting: MeetingController
     let state: RecordingIndicator.State
 
     private struct Mode: Equatable {
-        enum Main: Equatable { case none, recording, processing }
+        /// `meeting` carries the recording's start, nil while it opens.
+        enum Main: Equatable {
+            case none, recording, processing
+            case meeting(since: Date?)
+        }
         var main: Main
         /// Earlier dictations still processed while this one records.
         var processingBehind = false
@@ -242,6 +267,10 @@ private struct IndicatorView: View {
 
     private var mode: Mode {
         let processing = !controller.pending.isEmpty
+        if meeting.isActive {
+            let since: Date? = if case .recording(let since) = meeting.phase { since } else { nil }
+            return Mode(main: .meeting(since: since), processingBehind: processing, flash: state.flash)
+        }
         let main: Mode.Main =
             switch controller.phase {
             case .recording: .recording
@@ -281,14 +310,18 @@ private struct IndicatorView: View {
         case .processing:
             Spinner().id("processing")
                 .transition(.blurReplace.combined(with: .scale(0.7)))
+        case .meeting(let since):
+            MeetingRecordingView(since: since) { meeting.stop() }
+                .id("meeting")
+                .transition(.blurReplace.combined(with: .scale(0.7)))
         }
         if mode.processingBehind {
             Spinner().id("behind")
                 .transition(.blurReplace.combined(with: .scale(0.7)))
         }
         if let flash = mode.flash {
-            // Beside the waves there is only room for the symbol.
-            flashView(flash, compact: mode.main == .recording)
+            // Beside the waves or the call there is only room for the symbol.
+            flashView(flash, compact: mode.main != .none && mode.main != .processing)
                 .transition(.blurReplace.combined(with: .scale(0.7)))
         }
     }
@@ -334,6 +367,17 @@ private struct IndicatorView: View {
                 }
             }
             .id("reviewerUnavailable")
+        case .pausedForMeeting:
+            HStack(spacing: 8) {
+                BouncingSymbol(name: "pause.circle.fill", color: .white)
+                if !compact {
+                    Text("Dictée en pause pendant l'enregistrement")
+                        .font(.callout)
+                        .lineLimit(1)
+                }
+            }
+            .accessibilityLabel(Text("Dictée en pause pendant l'enregistrement"))
+            .id("pausedForMeeting")
         case .loading(let engine):
             HStack(spacing: 8) {
                 Spinner()
@@ -343,6 +387,54 @@ private struct IndicatorView: View {
             }
             .id("loading")
         }
+    }
+}
+
+/// A call being recorded: a pulsing dot, the time since it started, and stop.
+private struct MeetingRecordingView: View {
+    /// Nil while the microphone and the tap open.
+    let since: Date?
+    let stop: () -> Void
+    @State private var pulsing = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let since {
+                Circle()
+                    .fill(.red)
+                    .frame(width: 9, height: 9)
+                    .opacity(pulsing ? 0.35 : 1)
+                    .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulsing)
+                    .onAppear { pulsing = true }
+                TimelineView(.periodic(from: since, by: 1)) { context in
+                    Text(Self.elapsed(from: since, to: context.date))
+                        .font(.callout.monospacedDigit())
+                }
+            } else {
+                Spinner()
+                Text("Enregistrement de l'appel…")
+                    .font(.callout)
+                    .lineLimit(1)
+            }
+            Button(action: stop) {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .frame(width: 22, height: 22)
+                    .background(.white.opacity(0.18), in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Arrêter l'enregistrement"))
+            .help(Text("Arrêter l'enregistrement"))
+        }
+    }
+
+    /// 4:07, then 1:04:07 past an hour.
+    static func elapsed(from start: Date, to now: Date) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(start)))
+        let (hours, minutes, rest) = (seconds / 3600, seconds / 60 % 60, seconds % 60)
+        return hours > 0
+            ? String(format: "%d:%02d:%02d", hours, minutes, rest)
+            : String(format: "%d:%02d", minutes, rest)
     }
 }
 

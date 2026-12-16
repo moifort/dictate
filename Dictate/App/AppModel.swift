@@ -11,6 +11,8 @@ final class AppModel {
     /// The experimental vocabulary rescoring of Parakeet's transcript.
     let booster: VocabularyBooster
     let controller: DictationController
+    /// Records a call, both sides; dictation pauses meanwhile.
+    let meeting = MeetingController(recorder: MeetingRecorder())
     let indicator: RecordingIndicator
     let updater = Updater()
     let history = DictationHistory()
@@ -89,12 +91,13 @@ final class AppModel {
                     // A failed load is retried by the dictation itself.
                     transcriber.state.isBusy || transcriber.state == .notLoaded ? transcriber.engine : nil
                 },
+                meetingInProgress: { [meeting] in meeting.isActive },
                 autoSendApps: { settings.autoSendApps },
                 keepSamples: { settings.keepEvaluationCorpus },
                 followInsertions: { settings.suggestVocabulary }
             )
         )
-        indicator = RecordingIndicator(controller: controller, recorder: recorder)
+        indicator = RecordingIndicator(controller: controller, recorder: recorder, meeting: meeting)
         if let flash = ScreenshotMode.flash, flash.hasPrefix("claudeDisconnected") {
             indicator.show(.pasted(raw: flash.hasSuffix("Raw")), reviewerProblem: String(localized: "Claude déconnecté"))
         } else if ScreenshotMode.flash == "unheard" {
@@ -197,7 +200,10 @@ final class AppModel {
         startHotkey()
         pollSetupUntilComplete()
         if !Distribution.isAppStore {
-            updater.isIdle = { [controller] in controller.capture == .idle && controller.pending.isEmpty }
+            // Never restarts in the middle of a call being recorded.
+            updater.isIdle = { [controller, meeting] in
+                controller.capture == .idle && controller.pending.isEmpty && !meeting.isActive
+            }
             updater.startPeriodicChecks { [settings] in settings.autoUpdate }
         }
         reportSettings()
@@ -390,6 +396,8 @@ final class AppModel {
     }
 
     func shutdown() {
+        // Closes the files: a call recorded until the quit is kept.
+        meeting.stop()
         enhancer.shutdown()
         network.stop()
         keyMonitor.stop()

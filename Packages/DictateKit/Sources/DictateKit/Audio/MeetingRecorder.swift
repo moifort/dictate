@@ -4,7 +4,7 @@ import CoreAudio
 import Foundation
 
 /// The two tracks of a recorded call, on disk.
-public struct MeetingRecording: Sendable, Equatable {
+public nonisolated struct MeetingRecording: Sendable, Equatable {
     public let folder: URL
     /// What the user said, from the default microphone. On speakers it also
     /// carries the other participants' echo, removed later from the text.
@@ -12,6 +12,13 @@ public struct MeetingRecording: Sendable, Equatable {
     /// What the Mac played: the other participants.
     public let system: URL
     public let duration: Duration
+
+    public init(folder: URL, microphone: URL, system: URL, duration: Duration) {
+        self.folder = folder
+        self.microphone = microphone
+        self.system = system
+        self.duration = duration
+    }
 }
 
 /// Records a call as two files: the default microphone (the user) and
