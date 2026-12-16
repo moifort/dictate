@@ -87,6 +87,17 @@ the other participants at the user's own level. Next: the text
 de-duplication fallback, or acoustic echo cancellation that uses the tap as
 its reference (WebRTC AEC3 style), since the exact far-end signal is there.
 
+**Decision: text de-duplication** (2026-12-16). Validated by
+`scripts/spikes/MeetingDedup` on the 69 % run: Parakeet transcribes the echo
+in full on the microphone track (the other participant's 18 words), and
+dropping each microphone word that matches a system word starting within
+1.5 s removes all 18 and keeps all 17 of the user's. Matching needs numbers
+spelled out (Parakeet writes "2" on one track, "deux" on the other), case,
+accents and punctuation folded, and a similarity of 0.75 (edit distance).
+The echo's words start 0.1 to 0.3 s before the original's in the timings,
+so the window can shrink. Untested: double-talk, where a word both sides
+say at once ("oui") would be lost on the user's side.
+
 - The aggregate device's buffer list changes during a run (1 then 2
   buffers): the script writes each to `system-<index>.caf` and copies the
   loudest to `system.caf`.
