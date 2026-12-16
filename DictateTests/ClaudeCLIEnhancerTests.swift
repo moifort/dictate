@@ -163,10 +163,14 @@ struct ClaudeCLIEnhancerTests {
             echo started >> "\(starts.path)"
             cat > /dev/null
             """)
-        let enhancer = ClaudeCLIEnhancer(locate: { cli }, systemPrompt: { "prompt" }, idleTimeout: .milliseconds(200))
+        // Long enough for a loaded machine to start the script before it is stopped.
+        let enhancer = ClaudeCLIEnhancer(locate: { cli }, systemPrompt: { "prompt" }, idleTimeout: .seconds(1))
         enhancer.prewarm()
         #expect(enhancer.isWarm)
-        try await Task.sleep(for: .milliseconds(600))
+        for _ in 0..<100 where !FileManager.default.fileExists(atPath: starts.path) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await Task.sleep(for: .milliseconds(1_500))
         #expect(!enhancer.isWarm)
         #expect(try String(contentsOf: starts, encoding: .utf8).count(of: "started") == 1)
         enhancer.prewarm()
