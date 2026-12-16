@@ -1,5 +1,3 @@
-import Foundation
-
 /// Rejects a reply that is no longer a cleanup of the dictation, whatever the
 /// reviewer. The field's text and the window title reach the reviewer, and
 /// its reply is pasted, sometimes followed by Return: a model that answers
@@ -31,7 +29,8 @@ nonisolated enum ReviewGuard {
         let replyWords = WordErrorRate.words(in: reply)
         // A dictated emoji takes the place of its words, which the error rate
         // would count as deleted: they are forgiven, the trigger included.
-        let emojis = DictatedEmoji.isRequested(in: transcript) ? DictatedEmoji.count(in: reply) : 0
+        let emojiCount = DictatedEmoji.count(in: reply)
+        let emojis = emojiCount > 0 && DictatedEmoji.isRequested(in: transcript) ? emojiCount : 0
         if replyWords.isEmpty { return !transcriptWords.isEmpty && emojis == 0 }
         // A cleanup removes words and adds none: a reply twice as long, and
         // more, carries something nobody dictated.
@@ -40,10 +39,10 @@ nonisolated enum ReviewGuard {
         // A reply made only of dictated words, in their order, says nothing
         // nobody dictated: a few dropped words are a self-correction.
         let dropped = transcriptWords.count - replyWords.count
-        if dropped <= forgivenDroppedWords, onlyDropsWords(replyWords, from: transcriptWords) { return false }
-        let count = WordErrorRate.count(reference: transcript, hypothesis: reply)
-        let errors = max(0, count.errors - emojis * wordsPerEmoji)
-        return Double(errors) / Double(count.referenceWords) > maximumWordErrorRate
+        if 0...forgivenDroppedWords ~= dropped, onlyDropsWords(replyWords, from: transcriptWords) { return false }
+        let rawErrors = SequenceAlignment.editDistance(transcriptWords, replyWords)
+        let errors = max(0, rawErrors - emojis * wordsPerEmoji)
+        return Double(errors) / Double(transcriptWords.count) > maximumWordErrorRate
     }
 
     /// Whether `reply` is `transcript` with words taken out and nothing else changed.

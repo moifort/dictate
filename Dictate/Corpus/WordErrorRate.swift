@@ -30,10 +30,15 @@ nonisolated enum WordErrorRate {
         }
     }
 
+    private static let punctuationOrSymbol = CharacterSet.punctuationCharacters.union(.symbols)
+
     static func count(reference: String, hypothesis: String, normalization: Normalization = .standard) -> Count {
-        let reference = words(in: reference, normalization: normalization)
-        let hypothesis = words(in: hypothesis, normalization: normalization)
-        return Count(errors: SequenceAlignment.editDistance(reference, hypothesis), referenceWords: reference.count)
+        count(referenceWords: words(in: reference, normalization: normalization), hypothesis: hypothesis, normalization: normalization)
+    }
+
+    static func count(referenceWords: [String], hypothesis: String, normalization: Normalization = .standard) -> Count {
+        let hypothesisWords = words(in: hypothesis, normalization: normalization)
+        return Count(errors: SequenceAlignment.editDistance(referenceWords, hypothesisWords), referenceWords: referenceWords.count)
     }
 
     static func rate(reference: String, hypothesis: String, normalization: Normalization = .standard) -> Double? {
@@ -44,13 +49,22 @@ nonisolated enum WordErrorRate {
         var text = text
         if normalization.lowercase { text = text.lowercased() }
         if normalization.foldDiacritics { text = text.folding(options: .diacriticInsensitive, locale: nil) }
-        if normalization.stripPunctuation {
-            text = String(
-                text.unicodeScalars.map { scalar in
-                    CharacterSet.punctuationCharacters.contains(scalar) || CharacterSet.symbols.contains(scalar)
-                        ? " " : Character(scalar)
-                })
+        guard normalization.stripPunctuation else {
+            return text.split(whereSeparator: \.isWhitespace).map(String.init)
         }
-        return text.split(whereSeparator: \.isWhitespace).map(String.init)
+        var result: [String] = []
+        var scalars = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            if scalar.properties.isWhitespace || punctuationOrSymbol.contains(scalar) {
+                if !scalars.isEmpty {
+                    result.append(String(scalars))
+                    scalars.removeAll(keepingCapacity: true)
+                }
+            } else {
+                scalars.append(scalar)
+            }
+        }
+        if !scalars.isEmpty { result.append(String(scalars)) }
+        return result
     }
 }

@@ -98,16 +98,31 @@ nonisolated final class AXReader {
         return copyElement(appElement, kAXFocusedWindowAttribute)
     }
 
-    func point(_ element: AXUIElement, _ attribute: String) -> CGPoint? {
-        guard let value = copyValue(element, attribute), CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+    /// Reads position and size in a single AX IPC round trip.
+    func frame(of element: AXUIElement) -> (CGPoint, CGSize)? {
+        let values = copyValues(element, [kAXPositionAttribute, kAXSizeAttribute])
+        guard let position = decodePoint(values[kAXPositionAttribute]),
+            let size = decodeSize(values[kAXSizeAttribute])
+        else { return nil }
+        return (position, size)
+    }
+
+    private func decodePoint(_ value: CFTypeRef?) -> CGPoint? {
+        guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         var point = CGPoint.zero
         return AXValueGetValue(value as! AXValue, .cgPoint, &point) ? point : nil
     }
 
-    func size(_ element: AXUIElement, _ attribute: String) -> CGSize? {
-        guard let value = copyValue(element, attribute), CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+    private func decodeSize(_ value: CFTypeRef?) -> CGSize? {
+        guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         var size = CGSize.zero
         return AXValueGetValue(value as! AXValue, .cgSize, &size) ? size : nil
+    }
+
+    private func decodeRange(_ value: CFTypeRef?) -> CFRange? {
+        guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        var range = CFRange()
+        return AXValueGetValue(value as! AXValue, .cfRange, &range) ? range : nil
     }
 
     /// Runs `body` off the main actor with a reader capped by `budget`.
@@ -124,17 +139,18 @@ nonisolated final class AXReader {
 
     func hasEditableFocus(pid: pid_t) -> Bool {
         guard let focused = focusedElement(pid: pid) else { return false }
-        let role = copyString(focused, kAXRoleAttribute)
+        let attrs = copyValues(focused, [kAXRoleAttribute, kAXSelectedTextRangeAttribute, Self.selectedTextMarkerRange])
+        let role = attrs[kAXRoleAttribute] as? String
         if let role, Self.textRoles.contains(role) {
             return true
         }
         // Rich editors and web `contenteditable` expose a selection and a settable value.
         let settable = isSettable(focused, kAXValueAttribute)
         let hasSelection =
-            copyValue(focused, kAXSelectedTextRangeAttribute) != nil
+            attrs[kAXSelectedTextRangeAttribute] != nil
             // A page edited as a whole (Mail's message body) is focused as its web
             // area, which only exposes text markers; its value is settable when editable.
-            || (role == Self.webAreaRole && copyValue(focused, Self.selectedTextMarkerRange) != nil)
+            || (role == Self.webAreaRole && attrs[Self.selectedTextMarkerRange] != nil)
         let editable = hasSelection && settable
         if !editable {
             Log.dictation.notice(
@@ -147,19 +163,44 @@ nonisolated final class AXReader {
     func fieldContext(pid: pid_t, maxLength: Int) -> FieldContext {
         let appElement = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(appElement, messagingTimeout)
-        let window = copyElement(appElement, kAXFocusedWindowAttribute)
-        let focused = copyElement(appElement, kAXFocusedUIElementAttribute)
+        let appAttrs = copyValues(appElement, [kAXFocusedWindowAttribute, kAXFocusedUIElementAttribute])
+        let window = adoptElement(appAttrs[kAXFocusedWindowAttribute])
+        let focused = adoptElement(appAttrs[kAXFocusedUIElementAttribute])
 
         var field = FieldContext()
-        field.windowTitle = window.flatMap { nonEmpty(copyString($0, kAXTitleAttribute)) }
-        if let focused, !isSecure(focused) {
-            if let selection = selectedRange(focused) {
-                field.precedingText = precedingText(focused, selection: selection, maxLength: maxLength)
-                field.followingText = followingText(focused, selection: selection, maxLength: maxLength)
+        let windowAttrs = window.map { copyValues($0, [kAXTitleAttribute, kAXDocumentAttribute]) } ?? [:]
+        field.windowTitle = nonEmpty(windowAttrs[kAXTitleAttribute] as? String)
+        if let focused {
+            let focusedAttrs = copyValues(
+                focused,
+                [
+                    kAXSubroleAttribute, kAXRoleAttribute, kAXSelectedTextRangeAttribute, kAXNumberOfCharactersAttribute,
+                    kAXPlaceholderValueAttribute, kAXDescriptionAttribute, kAXTitleAttribute, kAXTitleUIElementAttribute,
+                ]
+            )
+            let secure = kAXSecureTextFieldSubrole as String
+            let isSecureField =
+                (focusedAttrs[kAXSubroleAttribute] as? String) == secure
+                || (focusedAttrs[kAXRoleAttribute] as? String) == secure
+            if !isSecureField {
+                var cachedValue: NSString?
+                var didReadValue = false
+                let wholeValue = { () -> NSString? in
+                    if !didReadValue {
+                        didReadValue = true
+                        cachedValue = self.copyString(focused, kAXValueAttribute) as NSString?
+                    }
+                    return cachedValue
+                }
+                if let selection = decodeRange(focusedAttrs[kAXSelectedTextRangeAttribute]) {
+                    let charCount = focusedAttrs[kAXNumberOfCharactersAttribute] as? Int
+                    field.precedingText = precedingText(focused, selection: selection, maxLength: maxLength, wholeValue: wholeValue)
+                    field.followingText = followingText(focused, selection: selection, charCount: charCount, maxLength: maxLength, wholeValue: wholeValue)
+                }
+                field.fieldLabel = label(from: focusedAttrs)
             }
-            field.fieldLabel = label(of: focused)
         }
-        field.webHost = webHost(focused: focused, window: window)
+        field.webHost = webHost(focused: focused, document: windowAttrs[kAXDocumentAttribute])
         return field
     }
 
@@ -171,7 +212,7 @@ nonisolated final class AXReader {
         let focused = copyElement(appElement, kAXFocusedUIElementAttribute)
         return FrontPage(
             title: window.flatMap { nonEmpty(copyString($0, kAXTitleAttribute)) },
-            url: pageURL(focused: focused, window: window)
+            url: pageURL(focused: focused, document: window.flatMap { copyValue($0, kAXDocumentAttribute) })
         )
     }
 
@@ -181,34 +222,29 @@ nonisolated final class AXReader {
         return copyElement(appElement, kAXFocusedUIElementAttribute)
     }
 
-
-    private func selectedRange(_ element: AXUIElement) -> CFRange? {
-        guard let value = copyValue(element, kAXSelectedTextRangeAttribute),
-            CFGetTypeID(value) == AXValueGetTypeID()
-        else { return nil }
-        var range = CFRange()
-        return AXValueGetValue(value as! AXValue, .cfRange, &range) ? range : nil
-    }
-
-    private func precedingText(_ element: AXUIElement, selection: CFRange, maxLength: Int) -> String? {
+    private func precedingText(
+        _ element: AXUIElement, selection: CFRange, maxLength: Int, wholeValue: () -> NSString?
+    ) -> String? {
         guard selection.location > 0 else { return nil }
         let start = max(0, selection.location - maxLength)
-        return string(element, in: CFRange(location: start, length: selection.location - start))
+        return string(element, in: CFRange(location: start, length: selection.location - start), wholeValue: wholeValue)
     }
 
     /// The text after the selection, which the dictation will replace.
-    private func followingText(_ element: AXUIElement, selection: CFRange, maxLength: Int) -> String? {
+    private func followingText(
+        _ element: AXUIElement, selection: CFRange, charCount: Int?, maxLength: Int, wholeValue: () -> NSString?
+    ) -> String? {
         let start = selection.location + max(0, selection.length)
-        if let total = copyValue(element, kAXNumberOfCharactersAttribute) as? Int {
+        if let total = charCount {
             guard start < total else { return nil }
-            return string(element, in: CFRange(location: start, length: min(maxLength, total - start)))
+            return string(element, in: CFRange(location: start, length: min(maxLength, total - start)), wholeValue: wholeValue)
         }
         // Without a length, only the whole value tells where the text ends.
-        guard let value = copyString(element, kAXValueAttribute) as NSString?, start < value.length else { return nil }
+        guard let value = wholeValue(), start < value.length else { return nil }
         return value.substring(with: NSRange(location: start, length: min(maxLength, value.length - start)))
     }
 
-    private func string(_ element: AXUIElement, in range: CFRange) -> String? {
+    private func string(_ element: AXUIElement, in range: CFRange, wholeValue: () -> NSString?) -> String? {
         var range = range
         // Asking for the range only avoids copying a whole document (Xcode, Notes).
         if let rangeArgument = AXValueCreate(.cfRange, &range), isWithinBudget() {
@@ -222,42 +258,44 @@ nonisolated final class AXReader {
             }
         }
         // AX ranges count UTF-16 units, like NSString.
-        guard let value = copyString(element, kAXValueAttribute) as NSString?,
+        guard let value = wholeValue(),
             range.location + range.length <= value.length
         else { return nil }
         return value.substring(with: NSRange(location: range.location, length: range.length))
     }
 
     /// What the field is for: its placeholder, its accessibility label, or the label next to it.
-    private func label(of element: AXUIElement) -> String? {
+    private func label(from attributes: [String: CFTypeRef]) -> String? {
         for attribute in [kAXPlaceholderValueAttribute, kAXDescriptionAttribute, kAXTitleAttribute] {
-            if let label = nonEmpty(copyString(element, attribute)) { return label }
+            if let label = nonEmpty(attributes[attribute] as? String) { return label }
         }
-        guard let titleElement = copyElement(element, kAXTitleUIElementAttribute) else { return nil }
-        return nonEmpty(copyString(titleElement, kAXValueAttribute)) ?? nonEmpty(copyString(titleElement, kAXTitleAttribute))
+        guard let titleElement = adoptElement(attributes[kAXTitleUIElementAttribute]) else { return nil }
+        let titleAttrs = copyValues(titleElement, [kAXValueAttribute, kAXTitleAttribute])
+        return nonEmpty(titleAttrs[kAXValueAttribute] as? String) ?? nonEmpty(titleAttrs[kAXTitleAttribute] as? String)
     }
 
     /// The host of the page in a browser (or an Electron app). Safari exposes the
     /// page as the window's document; Chromium and Firefox only on the web area
     /// holding the focus, whose outermost one is the tab (inner ones are iframes).
-    private func webHost(focused: AXUIElement?, window: AXUIElement?) -> String? {
-        pageURL(focused: focused, window: window).flatMap(FieldContext.webHost(of:))
+    private func webHost(focused: AXUIElement?, document: CFTypeRef?) -> String? {
+        pageURL(focused: focused, document: document).flatMap(FieldContext.webHost(of:))
     }
 
-    private func pageURL(focused: AXUIElement?, window: AXUIElement?) -> URL? {
-        if let window, let url = url(copyValue(window, kAXDocumentAttribute)), FieldContext.webHost(of: url) != nil {
+    private func pageURL(focused: AXUIElement?, document: CFTypeRef?) -> URL? {
+        if let url = url(document), FieldContext.webHost(of: url) != nil {
             return url
         }
         var pageURL: URL?
         var element = focused
         for _ in 0..<Self.maxWebAreaDepth {
             guard let current = element else { break }
-            let role = copyString(current, kAXRoleAttribute)
+            let attrs = copyValues(current, [kAXRoleAttribute, kAXParentAttribute, kAXURLAttribute])
+            let role = attrs[kAXRoleAttribute] as? String
             if role == kAXWindowRole || role == kAXApplicationRole { break }
-            if role == "AXWebArea", let url = url(copyValue(current, kAXURLAttribute)) {
+            if role == Self.webAreaRole, let url = url(attrs[kAXURLAttribute]) {
                 pageURL = url
             }
-            element = copyElement(current, kAXParentAttribute)
+            element = adoptElement(attrs[kAXParentAttribute])
         }
         return pageURL
     }
@@ -275,7 +313,8 @@ nonisolated final class AXReader {
 
     func isSecure(_ element: AXUIElement) -> Bool {
         let secure = kAXSecureTextFieldSubrole as String
-        return copyString(element, kAXSubroleAttribute) == secure || copyString(element, kAXRoleAttribute) == secure
+        let attrs = copyValues(element, [kAXSubroleAttribute, kAXRoleAttribute])
+        return (attrs[kAXSubroleAttribute] as? String) == secure || (attrs[kAXRoleAttribute] as? String) == secure
     }
 
     private func isWithinBudget() -> Bool {
@@ -294,6 +333,32 @@ nonisolated final class AXReader {
         return settable.boolValue
     }
 
+    /// Fetches multiple attributes in one Mach IPC round trip, falling back to
+    /// individual reads only if the target rejects batching.
+    func copyValues(_ element: AXUIElement, _ attributes: [String]) -> [String: CFTypeRef] {
+        guard isWithinBudget(), !attributes.isEmpty else { return [:] }
+        var rawValues: CFArray?
+        let result = AXUIElementCopyMultipleAttributeValues(element, attributes as CFArray, [], &rawValues)
+        noteTimeout(result)
+        if result == .success, let array = rawValues as? [AnyObject], array.count == attributes.count {
+            var values: [String: CFTypeRef] = [:]
+            values.reserveCapacity(attributes.count)
+            for (attribute, item) in zip(attributes, array) {
+                if CFGetTypeID(item) == AXValueGetTypeID(), AXValueGetType(item as! AXValue) == .axError {
+                    continue
+                }
+                values[attribute] = item
+            }
+            return values
+        }
+        guard result != .cannotComplete else { return [:] }
+        var fallback: [String: CFTypeRef] = [:]
+        for attribute in attributes {
+            if let value = copyValue(element, attribute) { fallback[attribute] = value }
+        }
+        return fallback
+    }
+
     func copyValue(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
         guard isWithinBudget() else { return nil }
         var value: CFTypeRef?
@@ -302,12 +367,16 @@ nonisolated final class AXReader {
         return result == .success ? value : nil
     }
 
-    private func copyElement(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
-        guard let value = copyValue(element, attribute), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+    private func adoptElement(_ value: CFTypeRef?) -> AXUIElement? {
+        guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
         let child = value as! AXUIElement
         // The timeout is per element, not inherited from the app element.
         AXUIElementSetMessagingTimeout(child, messagingTimeout)
         return child
+    }
+
+    private func copyElement(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
+        adoptElement(copyValue(element, attribute))
     }
 
     func copyString(_ element: AXUIElement, _ attribute: String) -> String? {

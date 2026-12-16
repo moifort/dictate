@@ -57,13 +57,14 @@ nonisolated final class SpectrumAnalyzer {
     /// Median of highs minus lows while speaking: unlike the mean, the brief
     /// spikes of sibilants do not pull it to the right.
     private var balance: Float = 0
-    /// Working buffers of `bandDecibels`, allocated once: it runs on the
+    /// Working buffers of `computeBandDecibels`, allocated once: it runs on the
     /// audio thread every 21 ms.
     private var windowed = [Float](repeating: 0, count: size)
     private var real = [Float](repeating: 0, count: size / 2)
     private var imaginary = [Float](repeating: 0, count: size / 2)
     private var power = [Float](repeating: 0, count: size / 2)
     private var decibels = [Float](repeating: 0, count: bands.count)
+    private var shapes = [Float](repeating: 0, count: bands.count)
 
     init() {
         let binWidth = Double(AudioAnalysis.sampleRate) / Double(Self.size)
@@ -73,16 +74,28 @@ nonisolated final class SpectrumAnalyzer {
     }
 
     func process(_ chunk: [Float]) -> VoiceSpectrum {
-        guard !chunk.isEmpty else { return smoothed }
-        let seconds = Float(chunk.count) / Float(AudioAnalysis.sampleRate)
-        history.append(contentsOf: chunk.suffix(Self.size))
-        history.removeFirst(history.count - Self.size)
+        chunk.withUnsafeBufferPointer { process($0) }
+    }
 
-        let level = AudioAnalysis.meterLevel(rms: vDSP.rootMeanSquare(chunk))
-        let decibels = bandDecibels()
-        let loudest = decibels.max() ?? Self.peakFloor
-        var shapes = [Float](repeating: 0, count: decibels.count)
-        for index in decibels.indices {
+    func process(_ chunk: UnsafeBufferPointer<Float>) -> VoiceSpectrum {
+        guard !chunk.isEmpty, let chunkBase = chunk.baseAddress else { return smoothed }
+        let seconds = Float(chunk.count) / Float(AudioAnalysis.sampleRate)
+        let incoming = min(chunk.count, Self.size)
+        let keep = Self.size - incoming
+        history.withUnsafeMutableBufferPointer { dst in
+            guard let dstBase = dst.baseAddress else { return }
+            if keep > 0 {
+                memmove(dstBase, dstBase + incoming, keep * MemoryLayout<Float>.stride)
+            }
+            memcpy(dstBase + keep, chunkBase + (chunk.count - incoming), incoming * MemoryLayout<Float>.stride)
+        }
+
+        var rms: Float = 0
+        vDSP_rmsqv(chunkBase, 1, &rms, vDSP_Length(chunk.count))
+        let level = AudioAnalysis.meterLevel(rms: rms)
+        computeBandDecibels()
+        let loudest = max(decibels[0], max(decibels[1], decibels[2]))
+        for index in 0..<decibels.count {
             peaks[index] = max(decibels[index], max(peaks[index] - Self.peakDecay * seconds, Self.peakFloor))
             let reference = max(peaks[index], loudest - Self.loudestAllowance)
             shapes[index] = min(1, max(0, (decibels[index] - reference + Self.bandRange) / Self.bandRange))
@@ -111,7 +124,7 @@ nonisolated final class SpectrumAnalyzer {
 
     /// Power of each band over the window, in dB on the same scale as the RMS
     /// level: a full-band signal reads the same either way.
-    private func bandDecibels() -> [Float] {
+    private func computeBandDecibels() {
         let half = Self.size / 2
         vDSP.multiply(history, window, result: &windowed)
         real.withUnsafeMutableBufferPointer { realPointer in
@@ -133,6 +146,5 @@ nonisolated final class SpectrumAnalyzer {
             let meanSquare = vDSP.sum(power[bins]) * scale
             decibels[index] = 10 * log10(max(meanSquare, 1e-12))
         }
-        return decibels
     }
 }

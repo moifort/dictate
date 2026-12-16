@@ -1,6 +1,5 @@
 import DictateKit
 import Foundation
-import Observation
 
 /// The speech-to-text model run on this Mac. Parakeet is the only one left;
 /// the type stays because every statistic and corpus entry records it, and
@@ -82,12 +81,13 @@ nonisolated enum ModelStorage {
     /// Walks the whole tree: call it off the main actor.
     static func diskUsage(of folder: URL) -> Int64? {
         let keys: [URLResourceKey] = [.isRegularFileKey, .totalFileAllocatedSizeKey]
+        let keySet = Set(keys)
         guard FileManager.default.fileExists(atPath: folder.path),
             let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys)
         else { return nil }
         var total: Int64 = 0
         for case let file as URL in files {
-            guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
+            guard let values = try? file.resourceValues(forKeys: keySet), values.isRegularFile == true else { continue }
             total += Int64(values.totalFileAllocatedSize ?? 0)
         }
         return total

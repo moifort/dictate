@@ -32,6 +32,8 @@ public nonisolated struct Transcription: Equatable, Sendable {
     /// The least certain word, nil when the engine reports no confidence.
     public var lowestConfidence: Float? { words.map(\.confidence).min() }
 
+    private static let alphanumerics = CharacterSet.alphanumerics
+
     /// Groups SentencePiece sub-word tokens into words: a piece starting with a
     /// space or `▁` opens a new word, the others extend the current one.
     ///
@@ -40,27 +42,30 @@ public nonisolated struct Transcription: Equatable, Sendable {
     /// letters: a hesitant comma says nothing about the spelling of the word.
     public static func words(fromTokens tokens: [(piece: String, confidence: Float)]) -> [Word] {
         var words: [Word] = []
+        words.reserveCapacity(tokens.count / 2 + 1)
         var text = ""
-        var confidences: [(Float, spelled: Bool)] = []
+        var minSpelled: Float?
+        var minAny: Float?
 
         func flush() {
             let trimmed = text.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty else { return }
-            let spelled = confidences.filter(\.spelled).map(\.0)
-            let confidence = (spelled.isEmpty ? confidences.map(\.0) : spelled).min() ?? 0
-            words.append(Word(text: trimmed, confidence: confidence))
+            words.append(Word(text: trimmed, confidence: minSpelled ?? minAny ?? 0))
         }
 
         for (piece, confidence) in tokens where !piece.isEmpty {
-            let normalized = piece.replacingOccurrences(of: "\u{2581}", with: " ")
+            let normalized = piece.contains("\u{2581}") ? piece.replacingOccurrences(of: "\u{2581}", with: " ") : piece
             if normalized.hasPrefix(" ") {
                 flush()
                 text = ""
-                confidences = []
+                minSpelled = nil
+                minAny = nil
             }
             text += normalized
-            let spelled = normalized.unicodeScalars.contains { CharacterSet.alphanumerics.contains($0) }
-            confidences.append((confidence, spelled))
+            minAny = minAny.map { min($0, confidence) } ?? confidence
+            if normalized.unicodeScalars.contains(where: { alphanumerics.contains($0) }) {
+                minSpelled = minSpelled.map { min($0, confidence) } ?? confidence
+            }
         }
         flush()
         return words

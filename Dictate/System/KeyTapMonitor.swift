@@ -60,6 +60,8 @@ final class KeyTapMonitor {
             // The key may have gone up while the tap was off.
             resync()
         default:
+            // Outside a press, ordinary typing can never start or affect a gesture.
+            if type == .keyDown, !gesture.isHeld { return }
             guard
                 let keyEvent = Self.classify(
                     key: key,
@@ -69,10 +71,13 @@ final class KeyTapMonitor {
                     time: ProcessInfo.processInfo.systemUptime
                 )
             else { return }
+            let wasHeld = gesture.isHeld
             if let output = gesture.handle(keyEvent) {
                 onGesture?(output)
             }
-            watch.update(isHeld: gesture.isHeld) { [weak self] in self?.resync() }
+            if gesture.isHeld != wasHeld {
+                watch.update(isHeld: gesture.isHeld) { [weak self] in self?.resync() }
+            }
         }
     }
 
@@ -96,7 +101,7 @@ final class KeyTapMonitor {
     ) -> PushToTalkEvent? {
         let otherModifiers = CGEventFlags([.maskShift, .maskControl, .maskAlternate, .maskCommand]).subtracting(key.flag)
         return switch type {
-        case .flagsChanged where key.keyCodes.contains(keyCode):
+        case .flagsChanged where key.matches(keyCode: keyCode):
             // With both controls held, the flag stays set until the last one is released.
             flags.contains(key.flag) ? .keyDown(at: time) : .keyUp(at: time)
         case .flagsChanged:

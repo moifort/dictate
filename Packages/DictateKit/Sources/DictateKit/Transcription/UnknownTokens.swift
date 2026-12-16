@@ -28,7 +28,7 @@ public nonisolated enum UnknownTokens {
     /// `text`, a transcript or a piece, as FluidAudio would have written it
     /// from the original vocabulary.
     public static func restored(_ text: String) -> String {
-        text.replacingOccurrences(of: loadedToken, with: token)
+        text.contains(loadedToken) ? text.replacingOccurrences(of: loadedToken, with: token) : text
     }
 
     public static func containsUnknown(_ pieces: [String]) -> Bool {

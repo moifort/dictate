@@ -98,11 +98,11 @@ final class VocabularyBooster {
             let rescored = try await engine.rescore(
                 text: transcription.text, tokenTimings: tokenTimings, samples: samples, vocabulary: vocabulary
             )
-            var boosted = rescored.map { VocabularyBoost.apply($0, to: transcription) } ?? transcription
+            let (boostedResult, replaced) = rescored.map { VocabularyBoost.applyWithCount($0, to: transcription) } ?? (transcription, 0)
+            var boosted = boostedResult
             boosted.vocabularyBoosted = true
             let elapsed = clock.now - start
             lastDuration = elapsed
-            let replaced = VocabularyBoost.replacedWordCount(from: transcription, to: boosted)
             // Counts only: the words are the user's.
             Log.dictation.info("vocabulary boosting took \(elapsed.milliseconds) ms, \(replaced) words replaced")
             return boosted
@@ -111,10 +111,6 @@ final class VocabularyBooster {
             ErrorReporter.capture(error, "vocabulary boosting failed, plain transcript kept", category: "transcriber")
             return transcription
         }
-    }
-
-    private static func milliseconds(_ duration: Duration) -> Int {
-        Int((duration / .milliseconds(1)).rounded())
     }
 }
 
@@ -147,21 +143,31 @@ nonisolated enum VocabularyBoost {
     /// "with Argo CD" becoming "Argo CD", and a term the user listed never
     /// stands for a word next to it.
     static func apply(_ rescored: String, to transcription: Transcription) -> Transcription {
+        applyWithCount(rescored, to: transcription).transcription
+    }
+
+    /// Merges `rescored` into `transcription` and returns how many words changed,
+    /// avoiding a second alignment pass for logging.
+    static func applyWithCount(_ rescored: String, to transcription: Transcription) -> (transcription: Transcription, replaced: Int) {
         let old = transcription.words
         let new = rescored.split(separator: " ").map(String.init)
-        guard !new.isEmpty else { return transcription }
-        guard !old.isEmpty else { return Transcription(text: rescored, vocabularyBoosted: transcription.vocabularyBoosted) }
+        guard !new.isEmpty else { return (transcription, 0) }
+        guard !old.isEmpty else {
+            return (Transcription(text: rescored, vocabularyBoosted: transcription.vocabularyBoosted), new.count)
+        }
 
         var words: [Transcription.Word] = []
+        words.reserveCapacity(max(old.count, new.count))
         var oldIndex = 0
         var newIndex = 0
         var replacedOld: [Transcription.Word] = []
         var replacedNew: [String] = []
+        var replacedCount = 0
 
         func flushReplacement() {
             defer {
-                replacedOld = []
-                replacedNew = []
+                replacedOld.removeAll(keepingCapacity: true)
+                replacedNew.removeAll(keepingCapacity: true)
             }
             guard !replacedNew.isEmpty else {
                 words += replacedOld
@@ -174,6 +180,7 @@ nonisolated enum VocabularyBoost {
             if let last = replacedOld.last?.text {
                 texts[texts.count - 1] += trailingPunctuation(of: last, missingFrom: texts[texts.count - 1])
             }
+            replacedCount += texts.count
             words += texts.map { Transcription.Word(text: $0, confidence: replacedConfidence) }
         }
 
@@ -190,10 +197,13 @@ nonisolated enum VocabularyBoost {
         replacedNew += new[newIndex...]
         flushReplacement()
 
-        return Transcription(
-            text: words.map(\.text).joined(separator: " "),
-            words: words,
-            vocabularyBoosted: transcription.vocabularyBoosted
+        return (
+            Transcription(
+                text: words.map(\.text).joined(separator: " "),
+                words: words,
+                vocabularyBoosted: transcription.vocabularyBoosted
+            ),
+            replacedCount
         )
     }
 
@@ -201,6 +211,8 @@ nonisolated enum VocabularyBoost {
     static func replacedWordCount(from original: Transcription, to boosted: Transcription) -> Int {
         boosted.words.count - SequenceAlignment.commonSubsequence(original.words.map(\.text), boosted.words.map(\.text)).count
     }
+
+    private static let punctuation = CharacterSet.punctuationCharacters
 
     private static func trailingPunctuation(of word: String, missingFrom replacement: String) -> String {
         let punctuation = String(word.reversed().prefix { isPunctuation($0) }.reversed())
@@ -213,7 +225,7 @@ nonisolated enum VocabularyBoost {
     }
 
     private static func isPunctuation(_ character: Character) -> Bool {
-        character.unicodeScalars.allSatisfy { CharacterSet.punctuationCharacters.contains($0) }
+        character.unicodeScalars.allSatisfy { punctuation.contains($0) }
     }
 }
 

@@ -60,6 +60,8 @@ nonisolated final class ClaudeCLIProcess: @unchecked Sendable {
     private let output = Pipe()
     private let errors = Pipe()
     private let stderrBuffer = LockedBuffer()
+    private let terminationLock = NSLock()
+    private var terminated = false
 
     init(executable: URL, arguments: [String], workingDirectory: URL) throws {
         process.executableURL = executable
@@ -80,20 +82,43 @@ nonisolated final class ClaudeCLIProcess: @unchecked Sendable {
         // Writing to a process that already exited must throw EPIPE, not kill the app with SIGPIPE.
         _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         errors.fileHandleForReading.readabilityHandler = { [stderrBuffer] handle in
-            stderrBuffer.append(handle.availableData)
+            let chunk = handle.availableData
+            if chunk.isEmpty {
+                handle.readabilityHandler = nil
+            } else {
+                stderrBuffer.append(chunk)
+            }
         }
-        try process.run()
+        do {
+            try process.run()
+        } catch {
+            errors.fileHandleForReading.readabilityHandler = nil
+            throw error
+        }
+    }
+
+    deinit {
+        terminate()
     }
 
     var isRunning: Bool { process.isRunning }
 
     func terminate() {
+        let shouldTerminate = terminationLock.withLock { () -> Bool in
+            guard !terminated else { return false }
+            terminated = true
+            return true
+        }
+        guard shouldTerminate else { return }
         errors.fileHandleForReading.readabilityHandler = nil
         if process.isRunning { process.terminate() }
     }
 
     /// Sends one user message and returns the `result` text.
+    @concurrent
     func send(_ content: String) async throws -> String {
+        defer { terminate() }
+        try Task.checkCancellation()
         let message: [String: Any] = ["type": "user", "message": ["role": "user", "content": content]]
         var line = try JSONSerialization.data(withJSONObject: message)
         line.append(0x0A)
@@ -108,17 +133,14 @@ nonisolated final class ClaudeCLIProcess: @unchecked Sendable {
                 outcome.resolve(.failure(error))
             }
         }
-        let text = try await withTaskCancellationHandler {
+        defer { reader.cancel() }
+        return try await withTaskCancellationHandler {
             try await outcome.value()
         } onCancel: {
             reader.cancel()
             terminate()
             outcome.resolve(.failure(CancellationError()))
         }
-        // The CLI would go on with its post-turn summary: nothing left to wait for.
-        reader.cancel()
-        terminate()
-        return text
     }
 
     /// Returns on the assistant's text rather than on the `result` event: the
@@ -161,8 +183,8 @@ nonisolated final class ClaudeCLIProcess: @unchecked Sendable {
             message["model"] as? String != "<synthetic>",
             let content = message["content"] as? [[String: Any]]
         else { return nil }
-        let texts = content.filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }
-        return texts.isEmpty ? nil : texts.joined()
+        let joined = content.compactMap { ($0["type"] as? String == "text") ? $0["text"] as? String : nil }.joined()
+        return joined.isEmpty ? nil : joined
     }
 }
 
@@ -199,21 +221,21 @@ nonisolated final class OneShot<Value: Sendable>: @unchecked Sendable {
     }
 }
 
-nonisolated final class LockedBuffer: @unchecked Sendable {
+private nonisolated final class LockedBuffer: @unchecked Sendable {
     private let lock = NSLock()
     private var data = Data()
     private let limit = 4_096
 
     func append(_ chunk: Data) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard data.count < limit else { return }
-        data.append(chunk.prefix(limit - data.count))
+        lock.withLock {
+            guard data.count < limit else { return }
+            data.append(chunk.prefix(limit - data.count))
+        }
     }
 
     var text: String {
-        lock.lock()
-        defer { lock.unlock() }
-        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        lock.withLock {
+            String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
     }
 }

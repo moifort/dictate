@@ -154,15 +154,21 @@ nonisolated final class QueueCapture: @unchecked Sendable {
             mReserved: 0
         )
         let format = Self.format
+        var scratch = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: Self.framesPerBuffer)
         var created: AudioQueueRef?
         let status = AudioQueueNewInputWithDispatchQueue(&created, &description, 0, callbacks) { queue, buffer, startTime, _, _ in
             let bytes = buffer.pointee.mAudioDataByteSize
             let frames = bytes / 4
-            if frames > 0, let pcm = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames), let channel = pcm.floatChannelData {
-                pcm.frameLength = frames
-                memcpy(channel[0], buffer.pointee.mAudioData, Int(bytes))
-                let stamped = startTime.pointee.mFlags.contains(.hostTimeValid)
-                onBuffer(pcm, stamped ? startTime.pointee.mHostTime : Self.hostTime(endingNowAfter: frames))
+            if frames > 0 {
+                if scratch == nil || scratch!.frameCapacity < frames {
+                    scratch = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)
+                }
+                if let pcm = scratch, let channel = pcm.floatChannelData {
+                    pcm.frameLength = frames
+                    memcpy(channel[0], buffer.pointee.mAudioData, Int(bytes))
+                    let stamped = startTime.pointee.mFlags.contains(.hostTimeValid)
+                    onBuffer(pcm, stamped ? startTime.pointee.mHostTime : Self.hostTime(endingNowAfter: frames))
+                }
             }
             AudioQueueEnqueueBuffer(queue, buffer, 0, nil)
         }
@@ -209,6 +215,7 @@ nonisolated final class TapProcessor: @unchecked Sendable {
     private let onSpectrum: @Sendable (VoiceSpectrum) -> Void
     private let analyzer = SpectrumAnalyzer()
     private let lock = NSLock()
+    private var lastReportedSpectrum = VoiceSpectrum.silent
     private var samples: [Float] = []
     /// Past this, buffers are dropped: a recording nobody stops (a key-up the
     /// app never received) must not grow without end. The app releases its
@@ -231,13 +238,17 @@ nonisolated final class TapProcessor: @unchecked Sendable {
         resampler = try AudioResampler(inputFormat: inputFormat)
         self.maximumSamples = maximumSamples
         self.onSpectrum = onSpectrum
+        samples.reserveCapacity(min(maximumSamples, AudioAnalysis.sampleRate * 10))
     }
 
     func consume(_ buffer: AVAudioPCMBuffer) {
-        let chunk = resampler.convert(buffer)
-        guard !chunk.isEmpty else { return }
+        guard let chunk = resampler.convertBuffer(buffer), !chunk.isEmpty else { return }
         lock.lock()
-        samples.append(contentsOf: chunk.prefix(max(0, maximumSamples - samples.count)))
+        let available = max(0, maximumSamples - samples.count)
+        if available > 0 {
+            let count = min(available, chunk.count)
+            samples.append(contentsOf: UnsafeBufferPointer(start: chunk.baseAddress, count: count))
+        }
         var heardNow: CheckedContinuation<Bool, Never>?
         // Exact zeros: a real microphone always picks up some room noise.
         if !hasSignal, chunk.contains(where: { $0 != 0 }) {
@@ -247,7 +258,11 @@ nonisolated final class TapProcessor: @unchecked Sendable {
         }
         lock.unlock()
         heardNow?.resume(returning: true)
-        onSpectrum(analyzer.process(chunk))
+        let spectrum = analyzer.process(chunk)
+        if spectrum != lastReportedSpectrum {
+            lastReportedSpectrum = spectrum
+            onSpectrum(spectrum)
+        }
     }
 
     /// Waits for the microphone to deliver actual sound, at most `limit`.
@@ -310,6 +325,8 @@ public nonisolated final class AudioResampler: @unchecked Sendable {
     /// Rebuilt when a buffer arrives in another format: a device can change
     /// rate while the tap runs, and a converter set for the old one fails.
     private var converter: AVAudioConverter
+    /// Reused across callbacks so the audio thread allocates nothing in steady state.
+    private var outputBuffer: AVAudioPCMBuffer?
 
     public init(inputFormat: AVAudioFormat) throws {
         guard let converter = Self.converter(from: inputFormat) else { throw ResamplerError.unsupportedFormat }
@@ -324,14 +341,19 @@ public nonisolated final class AudioResampler: @unchecked Sendable {
         return converter
     }
 
-    public func convert(_ buffer: AVAudioPCMBuffer) -> [Float] {
+    /// Converts into an internal reusable buffer; valid until the next call.
+    func convertBuffer(_ buffer: AVAudioPCMBuffer) -> UnsafeBufferPointer<Float>? {
         if buffer.format != converter.inputFormat {
-            guard let converter = Self.converter(from: buffer.format) else { return [] }
+            guard let converter = Self.converter(from: buffer.format) else { return nil }
             self.converter = converter
         }
         let ratio = Self.outputFormat.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 1
-        guard let output = AVAudioPCMBuffer(pcmFormat: Self.outputFormat, frameCapacity: capacity) else { return [] }
+        if outputBuffer == nil || outputBuffer!.frameCapacity < capacity {
+            outputBuffer = AVAudioPCMBuffer(pcmFormat: Self.outputFormat, frameCapacity: capacity)
+        }
+        guard let output = outputBuffer else { return nil }
+        output.frameLength = 0
 
         var consumed = false
         var error: NSError?
@@ -344,8 +366,13 @@ public nonisolated final class AudioResampler: @unchecked Sendable {
             status.pointee = .haveData
             return buffer
         }
-        guard error == nil, let channel = output.floatChannelData?[0] else { return [] }
-        return Array(UnsafeBufferPointer(start: channel, count: Int(output.frameLength)))
+        guard error == nil, let channel = output.floatChannelData?[0] else { return nil }
+        return UnsafeBufferPointer(start: channel, count: Int(output.frameLength))
+    }
+
+    public func convert(_ buffer: AVAudioPCMBuffer) -> [Float] {
+        guard let samples = convertBuffer(buffer) else { return [] }
+        return Array(samples)
     }
 
     /// Reads a whole audio file as 16 kHz mono samples.

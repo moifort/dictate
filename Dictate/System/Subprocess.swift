@@ -32,32 +32,47 @@ nonisolated enum Subprocess {
         process.standardError = includingStandardError ? output : FileHandle.nullDevice
         // Read as it comes: a full pipe would block the tool before it exits.
         output.fileHandleForReading.readabilityHandler = { handle in
-            collected.append(handle.availableData)
+            let chunk = handle.availableData
+            if chunk.isEmpty {
+                handle.readabilityHandler = nil
+            } else {
+                collected.append(chunk)
+            }
         }
-        return try await withCheckedThrowingContinuation { continuation in
-            process.terminationHandler = { process in
-                output.fileHandleForReading.readabilityHandler = nil
-                // What is left in the pipe. Not after a timeout: a child the tool
-                // started may still hold the pipe open, and the read would wait for it.
-                if !collected.timedOut { collected.append(output.fileHandleForReading.readDataToEndOfFile()) }
-                continuation.resume(
-                    returning: Output(
-                        status: process.terminationStatus, data: collected.data, timedOut: collected.timedOut
-                    ))
+        // DispatchWorkItem is thread-safe but not marked Sendable.
+        nonisolated(unsafe) let timeoutWork = DispatchWorkItem {
+            guard process.isRunning else { return }
+            collected.markTimedOut()
+            process.terminate()
+        }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                process.terminationHandler = { process in
+                    timeoutWork.cancel()
+                    output.fileHandleForReading.readabilityHandler = nil
+                    // What is left in the pipe. Not after a timeout: a child the tool
+                    // started may still hold the pipe open, and the read would wait for it.
+                    if !collected.timedOut { collected.append(output.fileHandleForReading.readDataToEndOfFile()) }
+                    continuation.resume(
+                        returning: Output(
+                            status: process.terminationStatus, data: collected.data, timedOut: collected.timedOut
+                        ))
+                }
+                do {
+                    try process.run()
+                } catch {
+                    timeoutWork.cancel()
+                    output.fileHandleForReading.readabilityHandler = nil
+                    continuation.resume(throwing: error)
+                    return
+                }
+                let seconds = Double(timeout.components.seconds) + Double(timeout.components.attoseconds) / 1e18
+                DispatchQueue.global().asyncAfter(deadline: .now() + seconds, execute: timeoutWork)
             }
-            do {
-                try process.run()
-            } catch {
-                output.fileHandleForReading.readabilityHandler = nil
-                continuation.resume(throwing: error)
-                return
-            }
-            let seconds = Double(timeout.components.seconds) + Double(timeout.components.attoseconds) / 1e18
-            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
-                guard process.isRunning else { return }
-                collected.markTimedOut()
-                process.terminate()
-            }
+        } onCancel: {
+            timeoutWork.cancel()
+            collected.markTimedOut()
+            if process.isRunning { process.terminate() }
         }
     }
 

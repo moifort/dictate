@@ -8,7 +8,7 @@ nonisolated enum SelectedEnhancerError: LocalizedError {
 }
 
 /// An enhancer that keeps something ready between dictations.
-@MainActor protocol WarmableEnhancer: Enhancer {
+protocol WarmableEnhancer: Enhancer {
     func prewarm()
     func reset()
     func shutdown()
@@ -23,19 +23,19 @@ extension AppleIntelligenceEnhancer: WarmableEnhancer {}
 /// The cloud reviewers need the network: without it, or when one fails, the
 /// on-device model steps in when this Mac has it, so dictation keeps
 /// working offline without the user touching anything.
-final class SelectedEnhancer: Enhancer {
+final class SelectedEnhancer: WarmableEnhancer {
     private let reviewer: () -> Reviewer
     private let isOnline: () -> Bool
     private let appleAvailable: () -> Bool
-    let apple: any WarmableEnhancer
-    let claude: any WarmableEnhancer
+    private let apple: any WarmableEnhancer
+    private let claude: any WarmableEnhancer
     /// OpenAI and Gemini, through the user's keys: nothing to keep warm.
-    let others: [Reviewer: any Enhancer]
+    private let others: [Reviewer: any Enhancer]
     /// The reviewers whose last cleanup failed in a way that lasts: signed
     /// out, key refused, limit reached. Every dictation then goes to the
     /// fallback or in raw until the reviewer answers again: the indicator
     /// and the menu say so.
-    private(set) var problems: [Reviewer: ReviewFailure] = [:]
+    private var problems: [Reviewer: ReviewFailure] = [:]
 
     init(
         reviewer: @escaping () -> Reviewer,
@@ -102,13 +102,14 @@ final class SelectedEnhancer: Enhancer {
     }
 
     func review(_ transcription: Transcription, context: DictationContext) async throws -> Review {
-        let chosen = effectiveReviewer
+        let configured = reviewer()
+        let chosen = configured.needsNetwork && !isOnline() && appleAvailable() ? .apple : configured
         switch chosen {
         case .none:
             throw SelectedEnhancerError.noReviewer
         case .apple:
-            if reviewer() != .apple {
-                Log.dictation.info("offline: Apple Intelligence reviews instead of \(self.reviewer().rawValue, privacy: .public)")
+            if configured != .apple {
+                Log.dictation.info("offline: Apple Intelligence reviews instead of \(configured.rawValue, privacy: .public)")
             }
             return try await ask(.apple, apple, transcription, context)
         case .claude, .openAI, .gemini:
@@ -119,8 +120,10 @@ final class SelectedEnhancer: Enhancer {
                 return try await ask(chosen, remote, transcription, context)
             } catch is CancellationError {
                 throw CancellationError()
+            } catch let error as URLError where error.code == .cancelled {
+                throw CancellationError()
             } catch {
-                guard appleAvailable() else { throw error }
+                guard !Task.isCancelled, appleAvailable() else { throw error }
                 let name = chosen.rawValue
                 switch ReviewFailure(error) {
                 case .rateLimited:
@@ -150,9 +153,11 @@ final class SelectedEnhancer: Enhancer {
             return Review(text: text, reviewer: reviewer)
         } catch is CancellationError {
             throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
         } catch {
             let failure = ReviewFailure(error)
-            problems[reviewer] = failure.lasts ? failure : nil
+            if failure.lasts { problems[reviewer] = failure }
             throw error
         }
     }

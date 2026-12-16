@@ -66,6 +66,7 @@ final class AppleIntelligenceEnhancer: Enhancer {
 
     private let systemPrompt: () -> String
     private var warm: LanguageModelSession?
+    private var isShutDown = false
 
     init(systemPrompt: @escaping () -> String) {
         self.systemPrompt = systemPrompt
@@ -75,6 +76,7 @@ final class AppleIntelligenceEnhancer: Enhancer {
 
     /// Loads the model ahead of the next dictation, when it is available.
     func prewarm() {
+        isShutDown = false
         guard warm == nil, Self.status.isAvailable else { return }
         let session = LanguageModelSession(instructions: systemPrompt())
         session.prewarm()
@@ -88,15 +90,22 @@ final class AppleIntelligenceEnhancer: Enhancer {
     }
 
     func shutdown() {
+        isShutDown = true
         warm = nil
     }
 
     func enhance(_ transcription: Transcription, context: DictationContext) async throws -> String {
+        isShutDown = false
         let status = Self.status
         guard status.isAvailable else { throw AppleIntelligenceError.unavailable(status) }
         let session = warm ?? LanguageModelSession(instructions: systemPrompt())
         warm = nil
-        defer { prewarm() }
+        defer {
+            Task { @MainActor [weak self] in
+                guard let self, !self.isShutDown else { return }
+                self.prewarm()
+            }
+        }
         do {
             return try await respond(session, to: Self.trimmed(context), transcription: transcription)
         } catch  where Self.exceedsContext(error) {
@@ -105,7 +114,11 @@ final class AppleIntelligenceEnhancer: Enhancer {
             bare.precedingText = nil
             bare.followingText = nil
             let retry = LanguageModelSession(instructions: systemPrompt())
-            return try await respond(retry, to: bare, transcription: transcription)
+            do {
+                return try await respond(retry, to: bare, transcription: transcription)
+            } catch  where Self.exceedsContext(error) {
+                throw AppleIntelligenceError.tooLong
+            }
         }
     }
 
@@ -123,7 +136,7 @@ final class AppleIntelligenceEnhancer: Enhancer {
         do {
             let response = try await session.respond(to: message, options: GenerationOptions(temperature: 0))
             try Task.checkCancellation()
-            return DoubtfulWords.strip(PromptBuilder.cleanedText(from: response.content))
+            return PromptBuilder.extractReply(response.content)
         } catch let error as LanguageModelError {
             // macOS 27's errors.
             switch error {
@@ -134,7 +147,6 @@ final class AppleIntelligenceEnhancer: Enhancer {
             // macOS 26's, deprecated since: kept while either may come.
             switch error {
             case .guardrailViolation, .refusal: throw AppleIntelligenceError.refused
-            case .exceededContextWindowSize: throw error
             case .assetsUnavailable: throw AppleIntelligenceError.unavailable(.modelNotReady)
             default: throw error
             }
@@ -144,8 +156,8 @@ final class AppleIntelligenceEnhancer: Enhancer {
     /// The context cut down to what the small window can take.
     static func trimmed(_ context: DictationContext) -> DictationContext {
         var trimmed = context
-        trimmed.precedingText = context.precedingText.map { String($0.suffix(contextLength)) }
-        trimmed.followingText = context.followingText.map { String($0.prefix(contextLength)) }
+        trimmed.precedingText = context.precedingText.map { $0.count > contextLength ? String($0.suffix(contextLength)) : $0 }
+        trimmed.followingText = context.followingText.map { $0.count > contextLength ? String($0.prefix(contextLength)) : $0 }
         return trimmed
     }
 }

@@ -18,6 +18,7 @@ final class ClaudeCLIEnhancer: Enhancer {
 
     private var warm: ClaudeCLIProcess?
     private var idleStop: Task<Void, Never>?
+    private var isShutDown = false
 
     /// Whether a process is waiting for the next dictation.
     var isWarm: Bool { warm?.isRunning == true }
@@ -42,6 +43,11 @@ final class ClaudeCLIEnhancer: Enhancer {
         try? FileManager.default.createDirectory(at: workingDirectory, withIntermediateDirectories: true)
     }
 
+    deinit {
+        idleStop?.cancel()
+        warm?.terminate()
+    }
+
     static func arguments(model: String, systemPrompt: String) -> [String] {
         [
             "-p",
@@ -60,7 +66,10 @@ final class ClaudeCLIEnhancer: Enhancer {
 
     /// Makes sure a process is ready for the next dictation.
     func prewarm() {
+        isShutDown = false
         guard warm?.isRunning != true else { return }
+        warm?.terminate()
+        warm = nil
         do {
             warm = try spawn()
         } catch ClaudeCLIError.notFound {
@@ -70,7 +79,12 @@ final class ClaudeCLIEnhancer: Enhancer {
             ErrorReporter.capture(error, "claude process could not be started ahead of time", category: "enhancer")
             warm = nil
         }
-        scheduleIdleStop()
+        if warm != nil {
+            scheduleIdleStop()
+        } else {
+            idleStop?.cancel()
+            idleStop = nil
+        }
     }
 
     /// Replaces the waiting process, e.g. after the vocabulary or CLI path changed.
@@ -81,27 +95,46 @@ final class ClaudeCLIEnhancer: Enhancer {
     }
 
     func shutdown() {
+        isShutDown = true
         idleStop?.cancel()
+        idleStop = nil
         warm?.terminate()
         warm = nil
     }
 
     func enhance(_ transcription: Transcription, context: DictationContext) async throws -> String {
+        isShutDown = false
         let process: ClaudeCLIProcess
         if let warm, warm.isRunning {
             process = warm
+            self.warm = nil
         } else {
+            warm?.terminate()
+            warm = nil
             process = try spawn()
         }
-        warm = nil
-        defer { prewarm() }
-        let reply = try await process.send(PromptBuilder.userMessage(transcription: transcription, context: context))
-        // The prompt forbids them, but a marker left in would end up in the user's text.
-        return DoubtfulWords.strip(PromptBuilder.cleanedText(from: reply))
+        var shouldRewarm = true
+        defer {
+            if shouldRewarm {
+                // Spawn the next warm process after returning so pasting is not held back.
+                Task { @MainActor [weak self] in
+                    guard let self, !self.isShutDown else { return }
+                    self.prewarm()
+                }
+            }
+        }
+        do {
+            let reply = try await process.send(PromptBuilder.userMessage(transcription: transcription, context: context))
+            return PromptBuilder.extractReply(reply)
+        } catch {
+            if ReviewFailure(error).lasts { shouldRewarm = false }
+            throw error
+        }
     }
 
     private func spawn() throws -> ClaudeCLIProcess {
         guard let executable = locate() else { throw ClaudeCLIError.notFound }
+        try? FileManager.default.createDirectory(at: workingDirectory, withIntermediateDirectories: true)
         return try ClaudeCLIProcess(
             executable: executable,
             arguments: Self.arguments(model: model, systemPrompt: systemPrompt()),
@@ -113,12 +146,12 @@ final class ClaudeCLIEnhancer: Enhancer {
     /// nothing, and its session would go stale. `prewarm()` starts the next.
     private func scheduleIdleStop() {
         idleStop?.cancel()
-        idleStop = Task { [idleTimeout] in
+        idleStop = Task { [weak self, idleTimeout] in
             try? await Task.sleep(for: idleTimeout)
-            guard !Task.isCancelled, warm != nil else { return }
+            guard !Task.isCancelled, let self, self.warm != nil else { return }
             Log.dictation.info("claude process idle for \(idleTimeout): stopped until the next press")
-            warm?.terminate()
-            warm = nil
+            self.warm?.terminate()
+            self.warm = nil
         }
     }
 }

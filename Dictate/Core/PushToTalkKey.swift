@@ -38,12 +38,25 @@ nonisolated enum PushToTalkKey: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    private static let fnKeyCodes: Set<Int64> = [63]
+    private static let controlKeyCodes: Set<Int64> = [59, 62]
+    private static let spaceKeyCodes: Set<Int64> = [49]
+
     /// Virtual key codes of the physical keys: left and right for control.
     var keyCodes: Set<Int64> {
         switch self {
-        case .fn: [63]
-        case .control: [59, 62]
-        case .optionSpace, .controlOptionSpace: [49]
+        case .fn: Self.fnKeyCodes
+        case .control: Self.controlKeyCodes
+        case .optionSpace, .controlOptionSpace: Self.spaceKeyCodes
+        }
+    }
+
+    /// Zero-allocation check for the event tap callback.
+    func matches(keyCode: Int64) -> Bool {
+        switch self {
+        case .fn: keyCode == 63
+        case .control: keyCode == 59 || keyCode == 62
+        case .optionSpace, .controlOptionSpace: keyCode == 49
         }
     }
 

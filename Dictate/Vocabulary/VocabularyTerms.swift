@@ -12,14 +12,18 @@ nonisolated struct TermToken: Equatable, Sendable {
 
 /// Splits text into words and tells which ones look like vocabulary terms.
 nonisolated enum TermTokenizer {
+    private static let alphanumerics = CharacterSet.alphanumerics
+    private static let edgeCharacters = CharacterSet.punctuationCharacters.union(.symbols)
+
     static func tokens(in text: String) -> [TermToken] {
         var tokens: [TermToken] = []
         var boundary = true
-        var chunk = ""
+        var chunkStart: String.Index?
 
-        func flush() {
-            guard !chunk.isEmpty else { return }
-            defer { chunk = "" }
+        func flush(upTo end: String.Index) {
+            guard let start = chunkStart else { return }
+            chunkStart = nil
+            let chunk = text[start..<end]
             let text = word(in: chunk)
             let key = key(of: text)
             if !key.isEmpty {
@@ -29,15 +33,18 @@ nonisolated enum TermTokenizer {
             if endsSentence(chunk) { boundary = true }
         }
 
-        for character in text {
+        var index = text.startIndex
+        while index < text.endIndex {
+            let character = text[index]
             if character.isWhitespace {
-                flush()
+                flush(upTo: index)
                 if character.isNewline { boundary = true }
-            } else {
-                chunk.append(character)
+            } else if chunkStart == nil {
+                chunkStart = index
             }
+            index = text.index(after: index)
         }
-        flush()
+        flush(upTo: text.endIndex)
         return tokens
     }
 
@@ -49,7 +56,7 @@ nonisolated enum TermTokenizer {
         if text.hasSuffix("++") || text.hasSuffix("#"), text.contains(where: \.isLetter) { return true }
         guard token.key.count >= 2, text.contains(where: \.isLetter), !stopWords.contains(token.key) else { return false }
         // Contractions ("I'm", "don't"), emails and links are not terms.
-        guard !text.contains(where: { "'’@".contains($0) }), !text.contains("://") else { return false }
+        guard !text.contains(where: { $0 == "'" || $0 == "’" || $0 == "@" }), !text.contains("://") else { return false }
         if text.contains(where: \.isNumber) { return true }
         if text.dropFirst().contains(where: \.isUppercase) { return true }
         if isTechnical(text) { return true }
@@ -59,6 +66,7 @@ nonisolated enum TermTokenizer {
     /// `node.js`, `snake_case`: a dot or an underscore inside the word, with
     /// at least two letters on one side, unlike "e.g".
     private static func isTechnical(_ text: String) -> Bool {
+        guard text.contains(".") || text.contains("_") else { return false }
         let parts = text.split(whereSeparator: { $0 == "." || $0 == "_" })
         return parts.count >= 2 && parts.contains { $0.count >= 2 }
     }
@@ -68,16 +76,28 @@ nonisolated enum TermTokenizer {
     /// `+` and `#` stay, since they make another term: "C++" and "C#" are not "C".
     /// The one normalisation of terms, for the corrections and the suggestions.
     static func key(of text: String) -> String {
-        String(
+        if text.utf8.allSatisfy({ $0 < 0x80 }) {
+            var bytes: [UInt8] = []
+            bytes.reserveCapacity(text.utf8.count)
+            for byte in text.utf8 {
+                switch byte {
+                case 0x41...0x5A: bytes.append(byte + 32)  // A-Z -> a-z
+                case 0x61...0x7A, 0x30...0x39, 0x2B, 0x23: bytes.append(byte)  // a-z, 0-9, +, #
+                default: break
+                }
+            }
+            return String(decoding: bytes, as: UTF8.self)
+        }
+        return String(
             String.UnicodeScalarView(
                 text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-                    .unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "+" || $0 == "#" }
+                    .unicodeScalars.filter { alphanumerics.contains($0) || $0 == "+" || $0 == "#" }
             ))
     }
 
     /// The chunk without surrounding punctuation, French elision or English possessive.
-    private static func word(in chunk: String) -> String {
-        var word = Substring(chunk)
+    private static func word(in chunk: Substring) -> String {
+        var word = chunk
         while let first = word.first, isEdge(first) { word.removeFirst() }
         // "C++" and "C#" keep their tail.
         while let last = word.last, isEdge(last), last != "+", last != "#" { word.removeLast() }
@@ -94,12 +114,10 @@ nonisolated enum TermTokenizer {
     }
 
     private static func isEdge(_ character: Character) -> Bool {
-        character.unicodeScalars.allSatisfy {
-            CharacterSet.punctuationCharacters.contains($0) || CharacterSet.symbols.contains($0)
-        }
+        character.unicodeScalars.allSatisfy { edgeCharacters.contains($0) }
     }
 
-    private static func endsSentence(_ chunk: String) -> Bool {
+    private static func endsSentence(_ chunk: Substring) -> Bool {
         let trimmed = chunk.reversed().drop { "\"'»”’)]*".contains($0) }
         return trimmed.first.map { ".!?…".contains($0) } ?? false
     }
@@ -142,21 +160,26 @@ nonisolated enum CorrectedTerms {
     static let maxWords = 400
 
     static func corrections(inserted: String, corrected: String) -> [TermCorrection] {
+        guard inserted != corrected else { return [] }
         let old = TermTokenizer.tokens(in: inserted)
         let new = TermTokenizer.tokens(in: corrected)
         guard !old.isEmpty, !new.isEmpty, old.count <= maxWords, new.count <= maxWords else { return [] }
 
         let oldKeys = old.map(\.key)
         let newKeys = new.map(\.key)
-        let table = SequenceAlignment.commonSubsequenceTable(oldKeys, newKeys)
-        let unmatched = old.count - table[0][0]
+        let common = SequenceAlignment.commonSubsequence(oldKeys, newKeys)
+        let unmatched = old.count - common.count
         // A rewrite of most of the text says nothing about any single word.
         guard unmatched <= max(3, old.count / 2) else { return [] }
 
-        return replacedRuns(oldKeys, newKeys, table: table).compactMap { hunk -> TermCorrection? in
-            let hunk = widened(hunk, old: old, new: new)
-            let wrong = Array(old[hunk.old])
-            let right = Array(new[hunk.new])
+        var previousOldEnd = 0
+        var previousNewEnd = 0
+        return replacedRuns(oldCount: old.count, newCount: new.count, common: common).compactMap { rawHunk -> TermCorrection? in
+            let hunk = widened(rawHunk, old: old, new: new, minOld: previousOldEnd, minNew: previousNewEnd)
+            previousOldEnd = max(previousOldEnd, hunk.old.upperBound)
+            previousNewEnd = max(previousNewEnd, hunk.new.upperBound)
+            let wrong = old[hunk.old]
+            let right = new[hunk.new]
             guard !wrong.isEmpty, !right.isEmpty, wrong.count <= maxWrongWords, right.count <= maxRightWords,
                 right.contains(where: TermTokenizer.looksLikeTerm)
             else { return nil }
@@ -178,10 +201,10 @@ nonisolated enum CorrectedTerms {
 
     /// Takes in the neighbours whose case changed with the run: fixing "visuel
     /// studio" into "Visual Studio" replaces one word, but the term is both.
-    private static func widened(_ hunk: Hunk, old: [TermToken], new: [TermToken]) -> Hunk {
+    private static func widened(_ hunk: Hunk, old: [TermToken], new: [TermToken], minOld: Int, minNew: Int) -> Hunk {
         var oldRange = hunk.old
         var newRange = hunk.new
-        while oldRange.lowerBound > 0, newRange.lowerBound > 0,
+        while oldRange.lowerBound > minOld, newRange.lowerBound > minNew,
             old[oldRange.lowerBound - 1].key == new[newRange.lowerBound - 1].key,
             old[oldRange.lowerBound - 1].text != new[newRange.lowerBound - 1].text
         {
@@ -199,31 +222,20 @@ nonisolated enum CorrectedTerms {
     }
 
     /// The runs of words between two matches of the longest common subsequence.
-    private static func replacedRuns(_ a: [String], _ b: [String], table: [[Int]]) -> [Hunk] {
+    private static func replacedRuns(oldCount: Int, newCount: Int, common: [(Int, Int)]) -> [Hunk] {
         var hunks: [Hunk] = []
-        var i = 0
-        var j = 0
         var oldStart = 0
         var newStart = 0
-        func close() {
-            if oldStart < i || newStart < j { hunks.append(Hunk(old: oldStart..<i, new: newStart..<j)) }
-        }
-        while i < a.count, j < b.count {
-            if a[i] == b[j] {
-                close()
-                i += 1
-                j += 1
-                oldStart = i
-                newStart = j
-            } else if table[i + 1][j] >= table[i][j + 1] {
-                i += 1
-            } else {
-                j += 1
+        for (keptOld, keptNew) in common {
+            if oldStart < keptOld || newStart < keptNew {
+                hunks.append(Hunk(old: oldStart..<keptOld, new: newStart..<keptNew))
             }
+            oldStart = keptOld + 1
+            newStart = keptNew + 1
         }
-        i = a.count
-        j = b.count
-        close()
+        if oldStart < oldCount || newStart < newCount {
+            hunks.append(Hunk(old: oldStart..<oldCount, new: newStart..<newCount))
+        }
         return hunks
     }
 }

@@ -17,6 +17,7 @@ nonisolated enum ReviewFailure: Equatable, Sendable {
     init(_ error: Error) {
         switch error {
         case is CancellationError: self = .timedOut
+        case let error as URLError where error.code == .cancelled: self = .timedOut
         case let error as ClaudeCLIError where error.isDisconnected: self = .disconnected
         case let error as ClaudeCLIError where error.isUsageLimit: self = .rateLimited
         case let error as APIReviewError where error.isKeyProblem: self = .disconnected

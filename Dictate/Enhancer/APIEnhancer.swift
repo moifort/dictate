@@ -11,13 +11,7 @@ nonisolated enum APIProvider: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    var displayName: String {
-        switch self {
-        case .anthropic: "Claude"
-        case .openAI: "OpenAI"
-        case .gemini: "Gemini"
-        }
-    }
+    var displayName: String { reviewer.displayName }
 
     /// The reviewer this key serves.
     var reviewer: Reviewer {
@@ -85,7 +79,10 @@ nonisolated enum APIProvider: String, CaseIterable, Identifiable, Sendable {
                 "messages": [["role": "system", "content": systemPrompt], ["role": "user", "content": message]],
             ]
         case .gemini:
-            url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent")!
+            guard let geminiURL = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent") else {
+                throw URLError(.badURL)
+            }
+            url = geminiURL
             headers["x-goog-api-key"] = apiKey
             body = [
                 "systemInstruction": ["parts": [["text": systemPrompt]]],
@@ -124,7 +121,7 @@ nonisolated enum APIProvider: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .anthropic:
             let content = json?["content"] as? [[String: Any]] ?? []
-            return content.filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }.joined()
+            return content.compactMap { ($0["type"] as? String == "text") ? $0["text"] as? String : nil }.joined()
         case .openAI:
             let choices = json?["choices"] as? [[String: Any]]
             return (choices?.first?["message"] as? [String: Any])?["content"] as? String
@@ -132,7 +129,7 @@ nonisolated enum APIProvider: String, CaseIterable, Identifiable, Sendable {
             let candidates = json?["candidates"] as? [[String: Any]]
             let parts = (candidates?.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
             // Thought summaries come as parts flagged `thought`.
-            return parts.filter { $0["thought"] as? Bool != true }.compactMap { $0["text"] as? String }.joined()
+            return parts.compactMap { ($0["thought"] as? Bool != true) ? $0["text"] as? String : nil }.joined()
         }
     }
 }
@@ -194,7 +191,7 @@ final class APIEnhancer: Enhancer {
         return URLSession(configuration: configuration)
     }()
 
-    let provider: APIProvider
+    private let provider: APIProvider
     private let apiKey: () -> String
     private let systemPrompt: () -> String
     private let model: String
@@ -221,9 +218,13 @@ final class APIEnhancer: Enhancer {
             apiKey: key, model: model, systemPrompt: systemPrompt(),
             message: PromptBuilder.userMessage(transcription: transcription, context: context)
         )
-        let (data, response) = try await send(request)
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await send(request)
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        }
         let reply = try provider.text(from: data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
-        // The prompt forbids them, but a marker left in would end up in the user's text.
-        return DoubtfulWords.strip(PromptBuilder.cleanedText(from: reply))
+        return PromptBuilder.extractReply(reply)
     }
 }

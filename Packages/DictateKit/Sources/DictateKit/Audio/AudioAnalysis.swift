@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 
 public nonisolated enum AudioAnalysis {
@@ -22,15 +23,19 @@ public nonisolated enum AudioAnalysis {
 
     /// The RMS of the loudest 100 ms window, 0 for no samples.
     public static func peakRMS(_ samples: [Float]) -> Float {
+        guard !samples.isEmpty else { return 0 }
         let window = sampleRate / 10
         var peak: Float = 0
-        var index = 0
-        while index < samples.count {
-            let end = min(index + window, samples.count)
-            var sum: Float = 0
-            for i in index..<end { sum += samples[i] * samples[i] }
-            peak = max(peak, (sum / Float(end - index)).squareRoot())
-            index = end
+        samples.withUnsafeBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return }
+            var index = 0
+            while index < buffer.count {
+                let count = min(window, buffer.count - index)
+                var rms: Float = 0
+                vDSP_rmsqv(base + index, 1, &rms, vDSP_Length(count))
+                if rms > peak { peak = rms }
+                index += count
+            }
         }
         return peak
     }

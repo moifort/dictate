@@ -351,11 +351,12 @@ final class DictationController {
         fieldContext: Task<FieldContext, Never>?,
         after previous: Task<Void, Never>?
     ) async {
-        guard samples.count >= Self.minimumSampleCount, !AudioAnalysis.isSilent(samples) else {
+        let peak = samples.count >= Self.minimumSampleCount ? AudioAnalysis.peakRMS(samples) : 0
+        guard samples.count >= Self.minimumSampleCount, peak > AudioAnalysis.silenceThreshold else {
             let audio = Double(samples.count) / Double(AudioAnalysis.sampleRate)
-            let peak = AudioAnalysis.peakRMS(samples)
+            let reportedPeak = samples.count < Self.minimumSampleCount ? AudioAnalysis.peakRMS(samples) : peak
             Log.dictation.info(
-                "discarded \(audio, format: .fixed(precision: 1)) s of audio, peak RMS \(peak, format: .fixed(precision: 4)) (threshold \(AudioAnalysis.silenceThreshold, format: .fixed(precision: 4)))"
+                "discarded \(audio, format: .fixed(precision: 1)) s of audio, peak RMS \(reportedPeak, format: .fixed(precision: 4)) (threshold \(AudioAnalysis.silenceThreshold, format: .fixed(precision: 4)))"
             )
             return complete(id, emptyOutcome(samples))
         }

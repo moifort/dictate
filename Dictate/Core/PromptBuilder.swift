@@ -82,6 +82,12 @@ nonisolated enum PromptBuilder {
         return message
     }
 
+    /// The cleaned reply ready for insertion: extracts the `<cleaned>` block
+    /// and strips any doubtful-word markers the model left in.
+    static func extractReply(_ reply: String) -> String {
+        DoubtfulWords.strip(cleanedText(from: reply))
+    }
+
     /// The text to paste from the model's reply: the last `<cleaned>` block.
     /// The model sometimes thinks aloud or starts over ("Hmm, je reprends…")
     /// around it; a reply without the tag is taken whole.
@@ -134,13 +140,17 @@ nonisolated enum PromptBuilder {
         "preceding_text", "following_text", "dictation", "cleaned", "vocabulary",
     ]
 
+    /// Regex is not Sendable, but this one is built once and only read.
+    nonisolated(unsafe) private static let tagPattern: Regex<Substring> = {
+        let names = tags.joined(separator: "|")
+        return try! Regex("</?(?:\(names))>").ignoresCase()
+    }()
+
     /// The field, the title and even the dictation may contain anything,
     /// our own tags included: none of them may open or close a block.
     static func sanitized(_ text: String) -> String {
-        tags.reduce(text) { text, tag in
-            text.replacingOccurrences(of: "<\(tag)>", with: "", options: .caseInsensitive)
-                .replacingOccurrences(of: "</\(tag)>", with: "", options: .caseInsensitive)
-        }
+        guard text.contains("<") else { return text }
+        return text.replacing(tagPattern, with: "")
     }
 
     /// The user message with the words the transcriber doubted marked for the reviewer.

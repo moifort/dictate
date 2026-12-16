@@ -37,17 +37,20 @@ nonisolated enum DoubtfulWords {
             .joined(separator: " ")
     }
 
+    private static let alphanumerics = CharacterSet.alphanumerics
+
     /// Removes any marker the reviewer copied into its reply.
     static func strip(_ text: String) -> String {
-        text.replacingOccurrences(of: close, with: "").replacingOccurrences(of: open, with: "")
+        guard text.contains(open) || text.contains(close) else { return text }
+        return text.replacingOccurrences(of: close, with: "").replacingOccurrences(of: open, with: "")
     }
 
     private static func wrap(_ word: String) -> String {
         // The reviewer has its own rule for it, and `<<?>unk</?>>` would hide it.
         guard !word.contains(UnknownTokens.token) else { return word }
         let scalars = word.unicodeScalars
-        guard let first = scalars.firstIndex(where: { CharacterSet.alphanumerics.contains($0) }),
-            let last = scalars.lastIndex(where: { CharacterSet.alphanumerics.contains($0) })
+        guard let first = scalars.firstIndex(where: { alphanumerics.contains($0) }),
+            let last = scalars.lastIndex(where: { alphanumerics.contains($0) })
         else { return word }
         let core = String(scalars[first...last])
         return String(scalars[..<first]) + open + core + close + String(scalars[scalars.index(after: last)...])
