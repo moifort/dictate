@@ -121,6 +121,11 @@ struct MeetingResultsTests {
         #expect(results.suggestedNames.isEmpty)
     }
 
+    @Test func headingsShowWithoutTheirHashes() {
+        let shown = String(MeetingResultsView.rendered("## Points ouverts\n\n- **Binarium** : à trancher").characters)
+        #expect(shown == "Points ouverts\n\n- Binarium : à trancher")
+    }
+
     @Test func aReplyWithoutNamesLeavesTheFieldsEmpty() {
         #expect(MeetingAction.names(fromReply: "{\"1\": null, \"2\": \"  \"}").isEmpty)
         #expect(MeetingAction.names(fromReply: "Je ne sais pas.").isEmpty)

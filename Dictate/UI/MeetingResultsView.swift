@@ -145,10 +145,23 @@ struct MeetingResultsView: View {
         return "\(date.formatted(date: .abbreviated, time: .shortened)) · \(duration)"
     }
 
-    /// Markdown shown with its emphasis and lists, line breaks kept.
-    private static func rendered(_ text: String) -> AttributedString {
+    /// Markdown shown with its emphasis, line breaks kept; headings, which
+    /// inline parsing leaves as "## …", become bold lines.
+    static func rendered(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        var result = AttributedString()
+        for (index, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            if index > 0 { result += AttributedString("\n") }
+            let heading = line.prefix(while: { $0 == "#" })
+            if !heading.isEmpty, line.dropFirst(heading.count).first == " " {
+                var title = AttributedString(line.dropFirst(heading.count + 1).trimmingCharacters(in: .whitespaces))
+                title.font = .headline
+                result += title
+            } else {
+                result += (try? AttributedString(markdown: String(line), options: options)) ?? AttributedString(line)
+            }
+        }
+        return result
     }
 }
 
