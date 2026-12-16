@@ -61,7 +61,22 @@ track.
   last of the aggregate device's buffer list, not the first. Touching
   `mainMixerNode` makes `engine.start()` fail with -10875.
 
-Still to run during a real call: (2), and (3) with the user speaking.
+### During a Meet call on speakers (2026-12-16, output volume 13 %)
+
+60 s per mode: 20 s the other participant alone, 20 s the user alone,
+20 s silence.
+
+- `raw`: (1) yes, the tap hears the other participant (peaks -2 dBFS).
+  (2) yes, the microphone hears the user (-30 to -44 dBFS) while Meet holds
+  it; it comes as 3 channels then. No echo: while the other participant
+  speaks, the microphone sits at -87 dB RMS, under the room's noise, as if
+  Meet's own voice processing reached our input too. To confirm louder.
+- `vp`: the tap goes silent (two runs, 56 of 60 s at digital zero) while the
+  other participant speaks: our own voice processing takes Meet's output out
+  of the global tap. Not usable as is.
+- The aggregate device's buffer list changes during a run (1 then 2
+  buffers): the script writes each to `system-<index>.caf` and copies the
+  loudest to `system.caf`.
 
 ## Plan once the spike passes
 

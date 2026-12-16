@@ -109,13 +109,37 @@ final class LayoutReport: @unchecked Sendable {
     }
 }
 
+/// One file and one peak per buffer index of the aggregate device; used on its queue only.
+final class StreamFiles: @unchecked Sendable {
+    private var files: [Int: AVAudioFile] = [:]
+    private(set) var peaks: [Int: Float] = [:]
+
+    func write(_ buffer: AVAudioPCMBuffer, index: Int, folder: URL, format: AVAudioFormat) {
+        if files[index] == nil {
+            files[index] = try? AVAudioFile(
+                forWriting: folder.appending(path: "system-\(index).caf"),
+                settings: format.settings, commonFormat: format.commonFormat, interleaved: format.isInterleaved
+            )
+        }
+        try? files[index]?.write(from: buffer)
+        let samples = Int(buffer.frameLength) * Int(format.channelCount)
+        var peak: Float = 0
+        if let data = buffer.floatChannelData?[0] {
+            for sample in 0..<samples { peak = max(peak, abs(data[sample])) }
+        }
+        peaks[index] = max(peaks[index] ?? 0, peak)
+    }
+
+    func close() { files = [:] }
+}
+
 final class SystemAudio {
     let meter = Meter()
     private let layout = LayoutReport()
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
-    private var file: AVAudioFile?
+    let streams = StreamFiles()
     private let queue = DispatchQueue(label: "spike.system-audio")
 
     func start(writingTo url: URL) throws {
@@ -154,40 +178,38 @@ final class SystemAudio {
             exit(1)
         }
         print("system audio: \(format)")
-        let file = try AVAudioFile(forWriting: url, settings: format.settings, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
-        self.file = file
         let meter = meter
         let layout = layout
+        let streams = streams
+        let folder = url.deletingLastPathComponent()
         check(
             AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, queue) { _, input, _, _, _ in
-                // Voice processing reshapes the output device, so the buffers the
-                // tap delivers need not match the tap's format: copy them by hand.
+                // Which buffer carries the tap changes once voice processing gives
+                // the output device input streams of its own, and can change mid-run:
+                // every buffer goes to its own file, system-<index>.caf.
                 let source = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
-                // The tap's stream comes after the sub-device's own input streams,
-                // which voice processing adds to the output device: take the last.
-                guard let first = source.last, let data = first.mData?.assumingMemoryBound(to: Float.self) else {
-                    meter.drop()
-                    return
-                }
-                let sourceChannels = Int(first.mNumberChannels)
-                let frames = Int(first.mDataByteSize) / MemoryLayout<Float>.size / max(sourceChannels, 1)
-                layout.report("\(source.count) buffer(s), \(sourceChannels) ch, \(frames) frames")
-                guard sourceChannels > 0, frames > 0,
-                      let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)),
-                      let target = buffer.floatChannelData?[0]
-                else {
-                    meter.drop()
-                    return
-                }
-                buffer.frameLength = AVAudioFrameCount(frames)
-                let channels = Int(format.channelCount)
-                for frame in 0..<frames {
-                    for channel in 0..<channels {
-                        target[frame * channels + channel] = data[frame * sourceChannels + min(channel, sourceChannels - 1)]
+                layout.report(source.map { "\($0.mNumberChannels) ch" }.joined(separator: " + "))
+                for (index, stream) in source.enumerated() {
+                    guard let data = stream.mData?.assumingMemoryBound(to: Float.self) else { continue }
+                    let sourceChannels = Int(stream.mNumberChannels)
+                    let frames = Int(stream.mDataByteSize) / MemoryLayout<Float>.size / max(sourceChannels, 1)
+                    guard sourceChannels > 0, frames > 0,
+                          let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)),
+                          let target = buffer.floatChannelData?[0]
+                    else {
+                        meter.drop()
+                        continue
                     }
+                    buffer.frameLength = AVAudioFrameCount(frames)
+                    let channels = Int(format.channelCount)
+                    for frame in 0..<frames {
+                        for channel in 0..<channels {
+                            target[frame * channels + channel] = data[frame * sourceChannels + min(channel, sourceChannels - 1)]
+                        }
+                    }
+                    meter.measure(buffer)
+                    streams.write(buffer, index: index, folder: folder, format: format)
                 }
-                meter.measure(buffer)
-                try? file.write(from: buffer)
             },
             "AudioDeviceCreateIOProcIDWithBlock"
         )
@@ -199,7 +221,7 @@ final class SystemAudio {
         if let procID { AudioDeviceDestroyIOProcID(aggregateID, procID) }
         AudioHardwareDestroyAggregateDevice(aggregateID)
         AudioHardwareDestroyProcessTap(tapID)
-        queue.sync { file = nil }
+        queue.sync { streams.close() }
     }
 }
 
@@ -258,6 +280,13 @@ timer.invalidate()
 
 microphone.stop()
 system.stop()
+// The loudest stream is the tap: copy it to system.caf for the analysis script.
+for (index, peak) in system.streams.peaks.sorted(by: { $0.key < $1.key }) {
+    print("system-\(index).caf peak:", peak == 0 ? "-inf" : String(format: "%.1f dBFS", 20 * log10(peak)))
+}
+if let loudest = system.streams.peaks.max(by: { $0.value < $1.value })?.key {
+    try? FileManager.default.copyItem(at: folder.appending(path: "system-\(loudest).caf"), to: folder.appending(path: "system.caf"))
+}
 if system.meter.droppedCount > 0 {
     print("system audio: \(system.meter.droppedCount) buffers could not be read (channel count mismatch?)")
 }
