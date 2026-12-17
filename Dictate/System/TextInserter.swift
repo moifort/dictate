@@ -26,7 +26,7 @@ final class TextInserter: TextInserting {
     /// Posts a key with its modifiers; injected so tests never type into the Mac.
     private let postKey: (Int, CGEventFlags) -> Void
     /// The user's content while one of our pastes waits to be undone.
-    private var pendingRestore: (saved: [[NSPasteboard.PasteboardType: Data]], task: Task<Void, Never>)?
+    private var pendingRestore: (saved: [[String: Data]], task: Task<Void, Never>)?
 
     init(
         pasteboard: NSPasteboard = .general,
@@ -41,8 +41,15 @@ final class TextInserter: TextInserting {
     func paste(_ text: String, submit: Bool) async {
         // Back-to-back dictations: the pasteboard still holds the previous
         // text, so the user's content saved for it is the one to put back.
-        let saved = pendingRestore?.saved ?? snapshot()
-        pendingRestore?.task.cancel()
+        // Dictations are inserted one at a time, so nothing else touches
+        // `pendingRestore` while the snapshot is awaited.
+        let saved: [[String: Data]]
+        if let pending = pendingRestore {
+            saved = pending.saved
+            pending.task.cancel()
+        } else {
+            saved = await Self.snapshot(of: pasteboard.name.rawValue)
+        }
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
         pasteboard.setData(Data(), forType: Self.transientType)
@@ -93,7 +100,7 @@ final class TextInserter: TextInserting {
 
     /// Past this, the rest of a large copy (a photo in a dozen formats) is
     /// left out: the first types, the richest ones, are kept.
-    static let maximumSavedBytes = 20 << 20
+    nonisolated static let maximumSavedBytes = 20 << 20
 
     /// The promises a read would make the source app fulfil, writing files out.
     private nonisolated static let promisedTypes: Set<String> = [
@@ -109,29 +116,33 @@ final class TextInserter: TextInserting {
         !type.rawValue.hasPrefix("dyn.") && !promisedTypes.contains(type.rawValue)
     }
 
-    /// The user's content, read on the main actor right before each paste:
-    /// only what is needed to put it back, up to `maximumSavedBytes`.
-    private func snapshot() -> [[NSPasteboard.PasteboardType: Data]] {
+    /// The user's content, read right before each paste: only what is
+    /// needed to put it back, up to `maximumSavedBytes`, keyed by type.
+    /// Off the main actor: the app that copied it may hand its data over
+    /// only when asked, and a slow one held the main thread for seconds.
+    @concurrent
+    private nonisolated static func snapshot(of name: String) async -> [[String: Data]] {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(name))
         var saved = 0
         return (pasteboard.pasteboardItems ?? []).map { item in
-            var entries: [NSPasteboard.PasteboardType: Data] = [:]
-            for type in item.types where Self.isWorthSaving(type) && saved < Self.maximumSavedBytes {
+            var entries: [String: Data] = [:]
+            for type in item.types where isWorthSaving(type) && saved < maximumSavedBytes {
                 // An app can declare a type twice: the first one is kept.
-                guard entries[type] == nil, let data = item.data(forType: type) else { continue }
-                entries[type] = data
+                guard entries[type.rawValue] == nil, let data = item.data(forType: type) else { continue }
+                entries[type.rawValue] = data
                 saved += data.count
             }
             return entries
         }
     }
 
-    private func restore(_ items: [[NSPasteboard.PasteboardType: Data]]) {
+    private func restore(_ items: [[String: Data]]) {
         pasteboard.clearContents()
         guard !items.isEmpty else { return }
         pasteboard.writeObjects(
             items.map { entries in
                 let item = NSPasteboardItem()
-                for (type, data) in entries { item.setData(data, forType: type) }
+                for (type, data) in entries { item.setData(data, forType: NSPasteboard.PasteboardType(type)) }
                 return item
             })
     }
