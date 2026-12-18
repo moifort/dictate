@@ -1,11 +1,12 @@
 import Foundation
 
-/// How Dictate reaches Claude. The subscription is the default: most users
-/// already pay for Claude, and the CLI they signed in to costs nothing more.
-nonisolated enum ClaudeAccess: String, CaseIterable, Identifiable, Sendable {
-    /// The `claude` CLI and the account signed in to it.
+/// How Dictate reaches a cloud reviewer. The subscription is the default when
+/// no key is saved: most users already pay for Claude, ChatGPT or Gemini, and
+/// the CLI they signed in to costs nothing more.
+nonisolated enum ProviderAccess: String, CaseIterable, Identifiable, Sendable {
+    /// The provider's official CLI and the account signed in to it.
     case subscription
-    /// The Messages API, billed per token on the user's Anthropic key.
+    /// The HTTP API, billed per token on the user's API key.
     case apiKey
 
     var id: String { rawValue }
@@ -17,3 +18,6 @@ nonisolated enum ClaudeAccess: String, CaseIterable, Identifiable, Sendable {
         }
     }
 }
+
+/// Kept as an alias so existing call sites and tests read naturally.
+typealias ClaudeAccess = ProviderAccess

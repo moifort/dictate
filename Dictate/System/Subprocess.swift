@@ -20,13 +20,15 @@ nonisolated enum Subprocess {
         _ executable: URL,
         _ arguments: [String],
         timeout: Duration = .seconds(30),
-        includingStandardError: Bool = false
+        includingStandardError: Bool = false,
+        environment: [String: String]? = nil
     ) async throws -> Output {
         let process = Process()
         let output = Pipe()
         let collected = Collected()
         process.executableURL = executable
         process.arguments = arguments
+        if let environment { process.environment = environment }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = includingStandardError ? output : FileHandle.nullDevice
@@ -74,6 +76,36 @@ nonisolated enum Subprocess {
             collected.markTimedOut()
             if process.isRunning { process.terminate() }
         }
+    }
+
+    /// Environment with `PATH` enriched so Node- and Homebrew-based CLIs
+    /// launched from a GUI app can still resolve `#!/usr/bin/env node` and
+    /// sibling binaries.
+    static func toolEnvironment(
+        for executable: URL? = nil,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        stripping removedKeys: Set<String> = [],
+        adding extra: [String: String] = [:]
+    ) -> [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        for key in removedKeys { env.removeValue(forKey: key) }
+        var entries: [String] = []
+        if let executable { entries.append(executable.deletingLastPathComponent().path) }
+        entries.append(contentsOf: [
+            home.appending(path: ".local/bin").path,
+            home.appending(path: ".volta/bin").path,
+            home.appending(path: ".bun/bin").path,
+            home.appending(path: ".npm-global/bin").path,
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+        ])
+        if let existing = env["PATH"], !existing.isEmpty {
+            entries.append(contentsOf: existing.split(separator: ":").map(String.init))
+        }
+        var seen: Set<String> = []
+        env["PATH"] = entries.filter { !$0.isEmpty && seen.insert($0).inserted }.joined(separator: ":")
+        for (key, value) in extra { env[key] = value }
+        return env
     }
 
     private final class Collected: @unchecked Sendable {

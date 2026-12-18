@@ -1,18 +1,19 @@
 import DictateKit
 
-/// Routes Claude's cleanups to the CLI or the API, by the access picked in the settings.
-final class ClaudeEnhancer: WarmableEnhancer {
-    private let access: () -> ClaudeAccess
+/// Routes a cloud reviewer's cleanups to its CLI (subscription) or HTTP API
+/// (key), by the access picked in the settings.
+final class ProviderEnhancer: WarmableEnhancer {
+    private let access: () -> ProviderAccess
     private let cli: any WarmableEnhancer
     private let api: any Enhancer
 
-    init(access: @escaping () -> ClaudeAccess, cli: any WarmableEnhancer, api: any Enhancer) {
+    init(access: @escaping () -> ProviderAccess, cli: any WarmableEnhancer, api: any Enhancer) {
         self.access = access
         self.cli = cli
         self.api = api
     }
 
-    /// Only the CLI has a process to start ahead of time.
+    /// Only the CLI may have a process to start ahead of time.
     func prewarm() {
         if access() == .subscription { cli.prewarm() }
     }
@@ -35,3 +36,5 @@ final class ClaudeEnhancer: WarmableEnhancer {
         }
     }
 }
+
+typealias ClaudeEnhancer = ProviderEnhancer

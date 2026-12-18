@@ -160,6 +160,14 @@ struct SelectedEnhancerTests {
         let (offline, apple2, claude2) = make(reviewer: .claude, online: false)
         offline.reset()
         #expect(apple2.warm && !claude2.warm)
+
+        let openAI = FakeEnhancer(.success("openai"))
+        let gemini = FakeEnhancer(.success("gemini"))
+        let (codex, apple3, claude3) = make(reviewer: .openAI, others: [.openAI: openAI, .gemini: gemini])
+        codex.reset()
+        #expect(openAI.warm && !gemini.warm && !claude3.warm && !apple3.warm)
+        codex.shutdown()
+        #expect(!openAI.warm)
     }
 
     @Test func theFieldIsCutDownToTheSmallContextWindow() {

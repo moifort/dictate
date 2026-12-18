@@ -12,11 +12,11 @@ struct MenuContent: View {
         }
         if let error = model.lastError {
             Text(error)
-            if model.claudeNeedsSignIn {
-                if model.claudeCLI.isSigningIn {
-                    Text("Connexion à Claude dans le navigateur…")
+            if let reviewer = model.disconnectedSubscriptionReviewer {
+                if model.isSigningIn(reviewer) {
+                    Text("Connexion à \(reviewer.displayName) dans le navigateur…")
                 } else {
-                    Button("Se reconnecter à Claude…") { model.signInToClaude() }
+                    Button("Se reconnecter à \(reviewer.displayName)…") { model.signIn(to: reviewer) }
                 }
             }
         }

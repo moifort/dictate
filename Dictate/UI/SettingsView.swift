@@ -520,8 +520,8 @@ private struct ReviewSettings: View {
                     }
                 }
             }
-            // Signing in to Claude happens elsewhere: ask again each time the tab shows.
-            .onAppear { model.recheckClaude() }
+            // Signing in to a CLI happens elsewhere: ask again each time the tab shows.
+            .onAppear { model.recheckCLIs() }
             .onChange(of: claudeReady) {
                 if claudeReady { enteringAPIKey = false }
             }
@@ -560,11 +560,21 @@ private struct ReviewSettings: View {
                 case _ where Distribution.isAppStore, .apple:
                     appleStatus
                 case .openAI:
-                    apiKeyStatus(.openAI)
+                    providerAccess(.openAI)
+                    if model.settings.openAIAccess == .apiKey {
+                        apiKeyStatus(.openAI)
+                    } else {
+                        codexBinary
+                    }
                 case .gemini:
-                    apiKeyStatus(.gemini)
+                    providerAccess(.gemini)
+                    if model.settings.geminiAccess == .apiKey {
+                        apiKeyStatus(.gemini)
+                    } else {
+                        geminiBinary
+                    }
                 case .claude, .none:
-                    claudeAccess
+                    providerAccess(.anthropic)
                     if model.settings.claudeAccess == .apiKey {
                         apiKeyStatus(.anthropic)
                     } else {
@@ -614,31 +624,44 @@ private struct ReviewSettings: View {
         .font(.caption)
     }
 
-    /// The subscription by default; the API key for those without one.
-    private var claudeAccess: some View {
-        LabeledContent("Accès :") {
+    /// Subscription by default; API key for those without one.
+    private func providerAccess(_ provider: APIProvider) -> some View {
+        let current = model.settings.access(for: provider)
+        return LabeledContent("Accès :") {
             VStack(alignment: .leading, spacing: 6) {
                 Picker(
                     "Accès",
                     selection: Binding(
-                        get: { model.settings.claudeAccess },
-                        set: { model.selectClaudeAccess($0) }
+                        get: { model.settings.access(for: provider) },
+                        set: { model.selectAccess($0, for: provider) }
                     )
                 ) {
-                    ForEach(ClaudeAccess.allCases) { access in
+                    ForEach(ProviderAccess.allCases) { access in
                         Text(access.displayName).tag(access)
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                switch model.settings.claudeAccess {
-                case .subscription:
-                    Hint("Par défaut : votre abonnement Claude, via la commande claude. Rien à payer en plus.")
-                case .apiKey:
-                    Hint("Votre clé API Anthropic, facturée à l'usage. Pour qui n'a pas d'abonnement Claude.")
-                }
+                Hint(accessHint(for: provider, access: current))
             }
+        }
+    }
+
+    private func accessHint(for provider: APIProvider, access: ProviderAccess) -> String {
+        switch (provider, access) {
+        case (.anthropic, .subscription):
+            String(localized: "Par défaut : votre abonnement Claude, via la commande claude. Rien à payer en plus.")
+        case (.anthropic, .apiKey):
+            String(localized: "Votre clé API Anthropic, facturée à l'usage. Pour qui n'a pas d'abonnement Claude.")
+        case (.openAI, .subscription):
+            String(localized: "Par défaut : votre abonnement ChatGPT, via la commande codex. Rien à payer en plus.")
+        case (.openAI, .apiKey):
+            String(localized: "Votre clé API OpenAI, facturée à l'usage. Pour qui n'a pas d'abonnement ChatGPT.")
+        case (.gemini, .subscription):
+            String(localized: "Par défaut : votre compte Google, via la commande gemini. Rien à payer en plus.")
+        case (.gemini, .apiKey):
+            String(localized: "Votre clé API Gemini, facturée à l'usage. Pour qui n'a pas d'abonnement Google.")
         }
     }
 
@@ -686,10 +709,14 @@ private struct ReviewSettings: View {
                 String(localized: "Modèle Haiku, via votre clé API Anthropic. Un peu plus rapide et plus sûr sur le jargon.")
             case .claude:
                 String(localized: "Modèle Haiku, via votre abonnement Claude. Un peu plus rapide et plus sûr sur le jargon.")
-            case .openAI:
+            case .openAI where model.settings.openAIAccess == .apiKey:
                 String(localized: "Modèle GPT-5.4 nano sans raisonnement, le plus rapide d'OpenAI, via votre clé API.")
-            case .gemini:
+            case .openAI:
+                String(localized: "Modèle rapide OpenAI, via votre abonnement ChatGPT (Codex CLI).")
+            case .gemini where model.settings.geminiAccess == .apiKey:
                 String(localized: "Modèle Gemini 3.5 Flash-Lite, le plus rapide de Google, via votre clé API.")
+            case .gemini:
+                String(localized: "Modèle Gemini Flash-Lite, via votre compte Google (Gemini CLI).")
             }
         guard !model.settings.reviewerIsChosen, !Distribution.isAppStore else { return hint }
         return String(localized: "Choix automatique : Claude, sinon OpenAI, sinon Gemini, sinon Apple Intelligence, selon ce qui est détecté.") + " " + hint
@@ -758,12 +785,137 @@ private struct ReviewSettings: View {
         }
     }
 
+    private var codexBinary: some View {
+        cliBinarySection(
+            ready: model.codexCLI.version != nil && model.codexCLI.signedIn,
+            checking: model.codexCLI.isProbing,
+            canTest: model.codexCLI.path != nil,
+            title: codexCLITitle,
+            path: model.codexCLI.path,
+            displayPath: model.codexCLI.path.map(model.codexCLI.displayPath),
+            signedIn: model.codexCLI.signedIn,
+            isSigningIn: model.codexCLI.isSigningIn,
+            signInTitle: "Connexion dans le navigateur…",
+            overridePath: model.settings.codexCLIPathOverride,
+            choose: chooseCodexCLI,
+            signIn: { model.signInToCodex() },
+            recheck: { model.recheckCodex() },
+            resetOverride: {
+                model.settings.codexCLIPathOverride = ""
+                model.settingsChanged()
+            }
+        )
+    }
+
+    private var geminiBinary: some View {
+        cliBinarySection(
+            ready: model.geminiCLI.version != nil && model.geminiCLI.signedIn,
+            checking: model.geminiCLI.isProbing,
+            canTest: model.geminiCLI.path != nil,
+            title: geminiCLITitle,
+            path: model.geminiCLI.path,
+            displayPath: model.geminiCLI.path.map(model.geminiCLI.displayPath),
+            signedIn: model.geminiCLI.signedIn,
+            isSigningIn: model.geminiCLI.isSigningIn,
+            signInTitle: "Ouverture du Terminal…",
+            overridePath: model.settings.geminiCLIPathOverride,
+            choose: chooseGeminiCLI,
+            signIn: { model.signInToGemini() },
+            recheck: { model.recheckGemini() },
+            resetOverride: {
+                model.settings.geminiCLIPathOverride = ""
+                model.settingsChanged()
+            }
+        )
+    }
+
+    private func cliBinarySection(
+        ready: Bool,
+        checking: Bool,
+        canTest: Bool,
+        title: String,
+        path: URL?,
+        displayPath: String?,
+        signedIn: Bool,
+        isSigningIn: Bool,
+        signInTitle: LocalizedStringKey,
+        overridePath: String,
+        choose: @escaping () -> Void,
+        signIn: @escaping () -> Void,
+        recheck: @escaping () -> Void,
+        resetOverride: @escaping () -> Void
+    ) -> some View {
+        let ignored = !overridePath.isEmpty && path?.path != overridePath
+        return LabeledContent("Binaire :") {
+            VStack(alignment: .leading, spacing: 6) {
+                ReviewerStatusRow(
+                    ready: ready,
+                    checking: checking,
+                    canTest: canTest,
+                    test: testReviewer
+                ) {
+                    Text(title)
+                } extra: {
+                    Button("Choisir…", action: choose)
+                }
+                if let path, let displayPath {
+                    Text(displayPath)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(path.path)
+                }
+                if !signedIn {
+                    HStack(spacing: 12) {
+                        if path != nil {
+                            Button(isSigningIn ? signInTitle : "Se connecter…", action: signIn)
+                                .disabled(isSigningIn)
+                        }
+                        Button("Revérifier", action: recheck)
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                }
+                if ignored {
+                    Text("Fichier non exécutable : détection automatique utilisée.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+                if !overridePath.isEmpty {
+                    Button("Détection automatique", action: resetOverride)
+                        .buttonStyle(.link)
+                        .font(.caption)
+                }
+                if let result = model.reviewTestResult {
+                    Hint(result)
+                }
+            }
+        }
+    }
+
     private var claudeCLITitle: String {
         if model.claudeCLI.path == nil { return String(localized: "claude introuvable") }
         if let version = model.claudeCLI.version {
             return model.claudeCLI.signedIn ? "claude \(version)" : String(localized: "claude \(version), non connecté")
         }
         return model.claudeCLI.isProbing ? "claude" : String(localized: "claude ne répond pas")
+    }
+
+    private var codexCLITitle: String {
+        if model.codexCLI.path == nil { return String(localized: "codex introuvable") }
+        if let version = model.codexCLI.version {
+            return model.codexCLI.signedIn ? "codex \(version)" : String(localized: "codex \(version), non connecté")
+        }
+        return model.codexCLI.isProbing ? "codex" : String(localized: "codex ne répond pas")
+    }
+
+    private var geminiCLITitle: String {
+        if model.geminiCLI.path == nil { return String(localized: "gemini introuvable") }
+        if let version = model.geminiCLI.version {
+            return model.geminiCLI.signedIn ? "gemini \(version)" : String(localized: "gemini \(version), non connecté")
+        }
+        return model.geminiCLI.isProbing ? "gemini" : String(localized: "gemini ne répond pas")
     }
 
     private var overrideIgnored: Bool {
@@ -782,6 +934,32 @@ private struct ReviewSettings: View {
             )
         else { return }
         model.settings.cliPathOverride = url.path
+        model.settingsChanged()
+    }
+
+    private func chooseCodexCLI() {
+        guard
+            let url = FilePicker.chooseFile(
+                in: model.codexCLI.path?.deletingLastPathComponent(),
+                message: String(localized: "Choisissez l'exécutable codex"),
+                prompt: String(localized: "Choisir"),
+                insidePackages: false
+            )
+        else { return }
+        model.settings.codexCLIPathOverride = url.path
+        model.settingsChanged()
+    }
+
+    private func chooseGeminiCLI() {
+        guard
+            let url = FilePicker.chooseFile(
+                in: model.geminiCLI.path?.deletingLastPathComponent(),
+                message: String(localized: "Choisissez l'exécutable gemini"),
+                prompt: String(localized: "Choisir"),
+                insidePackages: false
+            )
+        else { return }
+        model.settings.geminiCLIPathOverride = url.path
         model.settingsChanged()
     }
 }
@@ -822,8 +1000,10 @@ private struct ReviewerPicker: View {
         switch reviewer {
         case .claude where !claudeReady:
             Text("Nécessite Claude Code ou l'app Claude connecté à votre abonnement, ou une clé API.")
-        case .openAI, .gemini:
-            Text("Avec votre clé API, facturée à l'usage.")
+        case .openAI:
+            Text("Avec votre abonnement ChatGPT (Codex CLI) ou une clé API.")
+        case .gemini:
+            Text("Avec votre compte Google (Gemini CLI) ou une clé API.")
         default:
             Text(verbatim: "")
         }

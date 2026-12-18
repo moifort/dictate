@@ -7,11 +7,11 @@ nonisolated enum Reviewer: String, CaseIterable, Codable, Identifiable, Sendable
     /// Apple's on-device model, through Apple Intelligence.
     case apple
     /// Claude Haiku 4.5, through the `claude` CLI and the user's subscription,
-    /// or through the API and the user's key (`ClaudeAccess`).
+    /// or through the API and the user's key (`ProviderAccess`).
     case claude
-    /// OpenAI's fastest model, through the user's API key.
+    /// OpenAI, through the `codex` CLI and a ChatGPT subscription, or through the user's API key.
     case openAI = "openai"
-    /// Google's fastest Gemini, through the user's API key.
+    /// Google Gemini, through the `gemini` CLI and a Google account, or through the user's API key.
     case gemini
 
     var id: String { rawValue }

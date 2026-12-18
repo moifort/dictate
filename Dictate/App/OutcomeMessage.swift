@@ -5,7 +5,7 @@ nonisolated enum OutcomeMessage {
     /// What a reviewer that did not answer leaves to say.
     struct Reviewing: Equatable {
         var reviewer: Reviewer
-        var access: ClaudeAccess = .subscription
+        var access: ProviderAccess = .subscription
         var cliFound = true
         /// Why Apple Intelligence cannot answer, when it cannot.
         var appleExplanation: String?
@@ -27,12 +27,16 @@ nonisolated enum OutcomeMessage {
                 return nil
             case .apple:
                 return reviewing.appleExplanation ?? String(localized: "Apple Intelligence n'a pas répondu : texte brut inséré.")
-            case .claude where reviewing.access == .apiKey, .openAI, .gemini:
-                return String(localized: "L'API \(reviewing.reviewer.displayName) n'a pas répondu : texte brut inséré.")
-            case .claude:
-                return reviewing.cliFound
-                    ? String(localized: "Claude n'a pas répondu : texte brut inséré.")
-                    : ClaudeCLIError.notFound.localizedDescription
+            case .claude, .openAI, .gemini:
+                if reviewing.access == .apiKey {
+                    return String(localized: "L'API \(reviewing.reviewer.displayName) n'a pas répondu : texte brut inséré.")
+                }
+                if reviewing.cliFound {
+                    return String(localized: "\(reviewing.reviewer.displayName) n'a pas répondu : texte brut inséré.")
+                }
+                return reviewing.reviewer == .claude
+                    ? ClaudeCLIError.notFound.localizedDescription
+                    : SubscriptionCLIError.notFound(reviewing.reviewer).localizedDescription
             }
         default:
             return nil
@@ -40,9 +44,9 @@ nonisolated enum OutcomeMessage {
     }
 
     /// The reviewer's lasting problem in a few words, for the indicator.
-    static func title(of problem: ReviewFailure, reviewer: Reviewer, access: ClaudeAccess) -> String {
+    static func title(of problem: ReviewFailure, reviewer: Reviewer, access: ProviderAccess) -> String {
         let name = reviewer.displayName
-        let throughKey = reviewer != .claude || access == .apiKey
+        let throughKey = reviewer.apiProvider != nil && access == .apiKey
         return switch problem {
         case .rateLimited: String(localized: "Limite \(name) atteinte")
         case .disconnected where throughKey: String(localized: "Clé \(name) refusée")
@@ -51,13 +55,14 @@ nonisolated enum OutcomeMessage {
     }
 
     /// The reviewer's lasting problem and what to do about it, for the menu.
-    static func explanation(of problem: ReviewFailure, reviewer: Reviewer, access: ClaudeAccess) -> String {
-        let provider = reviewer == .claude && access == .subscription ? nil : reviewer.apiProvider
+    static func explanation(of problem: ReviewFailure, reviewer: Reviewer, access: ProviderAccess) -> String {
+        let provider = access == .subscription ? nil : reviewer.apiProvider
+        let name = reviewer.displayName
         return switch (problem, provider) {
         case (.rateLimited, let provider?): APIReviewError.rateLimited(provider).localizedDescription
-        case (.rateLimited, nil): String(localized: "Limite d'utilisation de Claude atteinte : réessayez après sa réinitialisation.")
+        case (.rateLimited, nil): String(localized: "Limite d'utilisation de \(name) atteinte : réessayez après sa réinitialisation.")
         case (_, let provider?): APIReviewError.invalidKey(provider).localizedDescription
-        case (_, nil): String(localized: "Claude est déconnecté : reconnectez-vous pour qu'il relise vos dictées.")
+        case (_, nil): String(localized: "\(name) est déconnecté : reconnectez-vous pour qu'il relise vos dictées.")
         }
     }
 }

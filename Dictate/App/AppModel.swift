@@ -23,8 +23,10 @@ final class AppModel {
     let corpus = EvaluationCorpus()
     let vocabularySuggestions = VocabularySuggestions()
 
-    /// Where the `claude` CLI is, and whether it is signed in.
+    /// Where the subscription CLIs live, and whether an account is signed in.
     let claudeCLI: ClaudeCLIStatus
+    let codexCLI: CodexCLIStatus
+    let geminiCLI: GeminiCLIStatus
     private(set) var hotkeyActive = false
     private(set) var lastError: String?
     private(set) var reviewTestResult: String?
@@ -61,6 +63,10 @@ final class AppModel {
         }
         let claudeCLI = ClaudeCLIStatus(override: { settings.cliPathOverride })
         self.claudeCLI = claudeCLI
+        let codexCLI = CodexCLIStatus(override: { settings.codexCLIPathOverride })
+        self.codexCLI = codexCLI
+        let geminiCLI = GeminiCLIStatus(override: { settings.geminiCLIPathOverride })
+        self.geminiCLI = geminiCLI
         let focus = FieldInspector()
         let systemPrompt = {
             PromptBuilder.systemPrompt(
@@ -73,7 +79,7 @@ final class AppModel {
             reviewer: { settings.reviewer },
             isOnline: { network.isOnline },
             apple: AppleIntelligenceEnhancer(systemPrompt: systemPrompt),
-            claude: ClaudeEnhancer(
+            claude: ProviderEnhancer(
                 access: { settings.claudeAccess },
                 cli: ClaudeCLIEnhancer(
                     locate: { claudeCLI.locate() },
@@ -82,8 +88,22 @@ final class AppModel {
                 api: APIEnhancer(provider: .anthropic, apiKey: { settings.apiKey(.anthropic) }, systemPrompt: systemPrompt)
             ),
             others: [
-                .openAI: APIEnhancer(provider: .openAI, apiKey: { settings.apiKey(.openAI) }, systemPrompt: systemPrompt),
-                .gemini: APIEnhancer(provider: .gemini, apiKey: { settings.apiKey(.gemini) }, systemPrompt: systemPrompt),
+                .openAI: ProviderEnhancer(
+                    access: { settings.openAIAccess },
+                    cli: CodexCLIEnhancer(
+                        locate: { codexCLI.locate() },
+                        systemPrompt: systemPrompt
+                    ),
+                    api: APIEnhancer(provider: .openAI, apiKey: { settings.apiKey(.openAI) }, systemPrompt: systemPrompt)
+                ),
+                .gemini: ProviderEnhancer(
+                    access: { settings.geminiAccess },
+                    cli: GeminiCLIEnhancer(
+                        locate: { geminiCLI.locate() },
+                        systemPrompt: systemPrompt
+                    ),
+                    api: APIEnhancer(provider: .gemini, apiKey: { settings.apiKey(.gemini) }, systemPrompt: systemPrompt)
+                ),
             ]
         )
         self.enhancer = enhancer
@@ -157,16 +177,9 @@ final class AppModel {
         }
         keyMonitor.key = settings.pushToTalkKey
         settings.defaultReviewer = { [weak self] in self?.availability.automatic ?? (Distribution.isAppStore ? .apple : .claude) }
-        claudeCLI.onUpdate = { [weak self] apply in
-            guard let self else { return apply() }
-            let before = self.settings.reviewer
-            apply()
-            self.forgetClaudeSignOutOnceSignedIn()
-            // The automatic choice may have moved with the CLI or the account: warm up the right one.
-            if self.settings.reviewer != before { self.enhancer.reset() }
-            self.refreshSetup()
-            self.reportSettings()
-        }
+        claudeCLI.onUpdate = { [weak self] apply in self?.handleCLIUpdate(.claude, apply) }
+        codexCLI.onUpdate = { [weak self] apply in self?.handleCLIUpdate(.openAI, apply) }
+        geminiCLI.onUpdate = { [weak self] apply in self?.handleCLIUpdate(.gemini, apply) }
         setupMonitor = SetupMonitor { [weak self] in
             self?.refreshSetup()
             return self?.setup ?? SetupChecklist()
@@ -179,6 +192,10 @@ final class AppModel {
         ReviewerAvailability(
             claudeSubscriptionReady: claudeCLI.subscriptionReady,
             claudeAccess: settings.claudeAccess,
+            openAISubscriptionReady: codexCLI.subscriptionReady,
+            openAIAccess: settings.openAIAccess,
+            geminiSubscriptionReady: geminiCLI.subscriptionReady,
+            geminiAccess: settings.geminiAccess,
             savedKeys: Set(APIProvider.allCases.filter(settings.hasAPIKey)),
             appleIntelligence: appleIntelligence.isAvailable
         )
@@ -188,22 +205,27 @@ final class AppModel {
     var detectedReviewers: [Reviewer] { availability.detected }
 
     /// Whether this reviewer can answer the next dictation.
-    private func isReady(_ reviewer: Reviewer) -> Bool { availability.isReady(reviewer) }
+    func isReady(_ reviewer: Reviewer) -> Bool { availability.isReady(reviewer) }
 
     /// Claude can review, through the access the user picked.
-    var claudeReady: Bool {
-        switch settings.claudeAccess {
-        case .subscription: claudeCLI.subscriptionReady
-        case .apiKey: settings.hasAPIKey(.anthropic)
-        }
+    var claudeReady: Bool { availability.claudeReady }
+
+    /// OpenAI can review, through the access the user picked.
+    var openAIReady: Bool { availability.openAIReady }
+
+    /// Gemini can review, through the access the user picked.
+    var geminiReady: Bool { availability.geminiReady }
+
+    /// Switches between the subscription and the API key for a cloud provider.
+    func selectAccess(_ access: ProviderAccess, for provider: APIProvider) {
+        guard access != settings.access(for: provider) else { return }
+        settings.setAccess(access, for: provider)
+        resetReviewerNow()
     }
 
-    /// Switches between the subscription and the API key: the waiting process
-    /// belongs to the previous one, and the automatic choice may move.
-    func selectClaudeAccess(_ access: ClaudeAccess) {
-        guard access != settings.claudeAccess else { return }
-        settings.claudeAccess = access
-        resetReviewerNow()
+    /// Kept for existing call sites.
+    func selectClaudeAccess(_ access: ProviderAccess) {
+        selectAccess(access, for: .anthropic)
     }
 
     /// Saves the key and uses it: whoever types a key wants that reviewer.
@@ -223,6 +245,8 @@ final class AppModel {
             accessibility: \(Permissions.accessibility), fnKeyFree: \(Permissions.fnKeyFree)
             """)
         claudeCLI.recheck()
+        codexCLI.recheck()
+        geminiCLI.recheck()
         enhancer.prewarm()
         Task { await transcriber.load() }
         booster.setEnabled(!settings.boostedVocabulary.isEmpty)
@@ -253,6 +277,10 @@ final class AppModel {
             "dictated_emojis": settings.dictatedEmojis ? "on" : "off",
             "claude_cli": claudeCLI.reportTag,
             "claude_access": settings.claudeAccess.rawValue,
+            "codex_cli": codexCLI.reportTag,
+            "openai_access": settings.openAIAccess.rawValue,
+            "gemini_cli": geminiCLI.reportTag,
+            "gemini_access": settings.geminiAccess.rawValue,
             "apple_intelligence": appleIntelligence.isAvailable ? "available" : "unavailable",
         ])
     }
@@ -264,9 +292,10 @@ final class AppModel {
     }
 
     func refreshSetup() {
-        // Claude is the default when its CLI is here: while it is not, keep
-        // looking, so that installing it is picked up.
+        // Keep looking for missing subscription CLIs so installing one is picked up.
         if settings.reviewer != .claude || claudeCLI.path == nil { claudeCLI.refresh() }
+        if settings.reviewer != .openAI || codexCLI.path == nil { codexCLI.refresh() }
+        if settings.reviewer != .gemini || geminiCLI.path == nil { geminiCLI.refresh() }
         settings.reloadUnreadableAPIKeys()
         let status = AppleIntelligenceEnhancer.status
         if status != appleIntelligence { appleIntelligence = status }
@@ -358,24 +387,86 @@ final class AppModel {
         }
     }
 
-    /// Asks the CLI again, e.g. after the user signed in to Claude.
-    func recheckClaude() { claudeCLI.recheck() }
-
-    /// Opens the browser to sign Claude in again, without a terminal.
-    func signInToClaude() { claudeCLI.signIn() }
-
-    /// Claude reviews through the subscription, its CLI is here, and its
-    /// last answer said it is signed out: signing in again fixes it.
-    var claudeNeedsSignIn: Bool {
-        settings.reviewer == .claude && settings.claudeAccess == .subscription && claudeCLI.path != nil
-            && enhancer.problem(of: .claude) == .disconnected
+    /// Asks all subscription CLIs again, e.g. when the Review tab opens.
+    func recheckCLIs() {
+        claudeCLI.recheck()
+        codexCLI.recheck()
+        geminiCLI.recheck()
     }
 
-    /// Signed in again: the menu stops saying Claude is signed out.
-    private func forgetClaudeSignOutOnceSignedIn() {
-        guard claudeCLI.signedIn, enhancer.problem(of: .claude) == .disconnected else { return }
-        enhancer.forgetProblem(of: .claude)
-        if settings.reviewer == .claude { lastError = nil }
+    /// Asks the CLI again, e.g. after the user signed in.
+    func recheckClaude() { claudeCLI.recheck() }
+    func recheckCodex() { codexCLI.recheck() }
+    func recheckGemini() { geminiCLI.recheck() }
+
+    /// Opens the sign-in flow for a subscription reviewer.
+    func signInToClaude() { claudeCLI.signIn() }
+    func signInToCodex() { codexCLI.signIn() }
+    func signInToGemini() { geminiCLI.signIn() }
+
+    func signIn(to reviewer: Reviewer) {
+        switch reviewer {
+        case .claude: claudeCLI.signIn()
+        case .openAI: codexCLI.signIn()
+        case .gemini: geminiCLI.signIn()
+        case .none, .apple: break
+        }
+    }
+
+    func isSigningIn(_ reviewer: Reviewer) -> Bool {
+        switch reviewer {
+        case .claude: claudeCLI.isSigningIn
+        case .openAI: codexCLI.isSigningIn
+        case .gemini: geminiCLI.isSigningIn
+        case .none, .apple: false
+        }
+    }
+
+    func cliPath(for reviewer: Reviewer) -> URL? {
+        switch reviewer {
+        case .claude: claudeCLI.path
+        case .openAI: codexCLI.path
+        case .gemini: geminiCLI.path
+        case .none, .apple: nil
+        }
+    }
+
+    /// The active reviewer uses a subscription, its CLI is present, and its
+    /// last answer said it is signed out: signing in again fixes it.
+    var disconnectedSubscriptionReviewer: Reviewer? {
+        let reviewer = settings.reviewer
+        guard reviewer.apiProvider != nil,
+            settings.access(for: reviewer) == .subscription,
+            cliPath(for: reviewer) != nil,
+            enhancer.problem(of: reviewer) == .disconnected
+        else { return nil }
+        return reviewer
+    }
+
+    var claudeNeedsSignIn: Bool { disconnectedSubscriptionReviewer == .claude }
+
+    private func handleCLIUpdate(_ reviewer: Reviewer, _ apply: () -> Void) {
+        let before = settings.reviewer
+        apply()
+        forgetSignOutOnceSignedIn(reviewer)
+        // The automatic choice may have moved with the CLI or the account: warm up the right one.
+        if settings.reviewer != before { enhancer.reset() }
+        refreshSetup()
+        reportSettings()
+    }
+
+    /// Signed in again: the menu stops saying the reviewer is signed out.
+    private func forgetSignOutOnceSignedIn(_ reviewer: Reviewer) {
+        let signedIn =
+            switch reviewer {
+            case .claude: claudeCLI.signedIn
+            case .openAI: codexCLI.signedIn
+            case .gemini: geminiCLI.signedIn
+            case .none, .apple: false
+            }
+        guard signedIn, enhancer.problem(of: reviewer) == .disconnected else { return }
+        enhancer.forgetProblem(of: reviewer)
+        if settings.reviewer == reviewer { lastError = nil }
     }
 
     /// A toggle takes effect on the next dictation, even if a session is already warm.
@@ -388,9 +479,11 @@ final class AppModel {
         reportSettings()
     }
 
-    /// Called when the vocabulary or the CLI path changes: the waiting process has a stale prompt.
+    /// Called when the vocabulary or a CLI path changes: the waiting process has a stale prompt.
     func settingsChanged(resetEnhancer: Bool = true) {
         claudeCLI.refresh()
+        codexCLI.refresh()
+        geminiCLI.refresh()
         refreshSetup()
         pollSetupUntilComplete()
         reportSettings()
@@ -491,19 +584,20 @@ final class AppModel {
         if case .pasted(raw: true) = outcome { refreshAfterRawInsertion(reviewer) }
         if case .copied(raw: true) = outcome { refreshAfterRawInsertion(reviewer) }
         let problem = enhancer.problem(of: reviewer)
+        let access = settings.access(for: reviewer)
         lastError = OutcomeMessage.error(
             for: outcome,
             .init(
                 reviewer: reviewer,
-                access: settings.claudeAccess,
-                cliFound: claudeCLI.path != nil,
+                access: access,
+                cliFound: cliPath(for: reviewer) != nil,
                 appleExplanation: appleIntelligence.explanation,
                 problem: problem
             ))
         indicator.show(
             outcome,
             reviewerProblem: problem.map {
-                OutcomeMessage.title(of: $0, reviewer: reviewer, access: settings.claudeAccess)
+                OutcomeMessage.title(of: $0, reviewer: reviewer, access: access)
             })
     }
 
@@ -511,6 +605,8 @@ final class AppModel {
         switch reviewer {
         case .apple: refreshSetup()
         case .claude where settings.claudeAccess == .subscription: claudeCLI.refresh()
+        case .openAI where settings.openAIAccess == .subscription: codexCLI.refresh()
+        case .gemini where settings.geminiAccess == .subscription: geminiCLI.refresh()
         default: break
         }
     }

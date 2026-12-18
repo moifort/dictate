@@ -61,34 +61,52 @@ final class SelectedEnhancer: WarmableEnhancer {
         return chosen.needsNetwork && !isOnline() && appleAvailable() ? .apple : chosen
     }
 
-    /// Only the reviewer about to be used is warmed up: a `claude` process
-    /// costs seconds to start and the on-device model takes memory.
+    /// Only the reviewer about to be used is warmed up: a CLI process costs
+    /// seconds to start and the on-device model takes memory.
     func prewarm() {
         switch effectiveReviewer {
         case .apple: apple.prewarm()
         case .claude: claude.prewarm()
-        case .none, .openAI, .gemini: break
+        case .openAI, .gemini:
+            (others[effectiveReviewer] as? any WarmableEnhancer)?.prewarm()
+        case .none: break
         }
     }
 
     /// The prompt or the choice changed: drop what is waiting and warm up the right one.
     func reset() {
-        switch effectiveReviewer {
+        let active = effectiveReviewer
+        switch active {
         case .apple:
             claude.shutdown()
+            shutdownOthers()
             apple.reset()
         case .claude:
             apple.shutdown()
+            shutdownOthers()
             claude.reset()
-        case .none, .openAI, .gemini:
+        case .openAI, .gemini:
             apple.shutdown()
             claude.shutdown()
+            shutdownOthers(except: active)
+            (others[active] as? any WarmableEnhancer)?.reset()
+        case .none:
+            apple.shutdown()
+            claude.shutdown()
+            shutdownOthers()
         }
     }
 
     func shutdown() {
         apple.shutdown()
         claude.shutdown()
+        shutdownOthers()
+    }
+
+    private func shutdownOthers(except active: Reviewer? = nil) {
+        for (reviewer, enhancer) in others where reviewer != active {
+            (enhancer as? any WarmableEnhancer)?.shutdown()
+        }
     }
 
     /// The lasting problem of `reviewer`'s last cleanup, nil once it answered.

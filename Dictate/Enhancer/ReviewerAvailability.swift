@@ -3,7 +3,13 @@
 nonisolated struct ReviewerAvailability: Equatable, Sendable {
     /// The `claude` CLI is here and signed in.
     var claudeSubscriptionReady = false
-    var claudeAccess: ClaudeAccess = .subscription
+    var claudeAccess: ProviderAccess = .subscription
+    /// The `codex` CLI is here and signed in.
+    var openAISubscriptionReady = false
+    var openAIAccess: ProviderAccess = .subscription
+    /// The `gemini` CLI is here and signed in.
+    var geminiSubscriptionReady = false
+    var geminiAccess: ProviderAccess = .subscription
     var savedKeys: Set<APIProvider> = []
     var appleIntelligence = false
     /// The cloud reviewers stay out of the App Store build.
@@ -17,13 +23,29 @@ nonisolated struct ReviewerAvailability: Equatable, Sendable {
         }
     }
 
+    /// OpenAI can review, through the access the user picked.
+    var openAIReady: Bool {
+        switch openAIAccess {
+        case .subscription: openAISubscriptionReady
+        case .apiKey: savedKeys.contains(.openAI)
+        }
+    }
+
+    /// Gemini can review, through the access the user picked.
+    var geminiReady: Bool {
+        switch geminiAccess {
+        case .subscription: geminiSubscriptionReady
+        case .apiKey: savedKeys.contains(.gemini)
+        }
+    }
+
     func isReady(_ reviewer: Reviewer) -> Bool {
         switch reviewer {
         case .none: true
         case .apple: appleIntelligence
         case .claude: claudeReady
-        case .openAI: savedKeys.contains(.openAI)
-        case .gemini: savedKeys.contains(.gemini)
+        case .openAI: openAIReady
+        case .gemini: geminiReady
         }
     }
 
@@ -34,9 +56,9 @@ nonisolated struct ReviewerAvailability: Equatable, Sendable {
         Self.priority.filter { (!$0.needsNetwork || !appStore) && isReady($0) }
     }
 
-    /// Until the user picks, the first that can answer: Claude (its CLI here
-    /// and signed in, or a key saved), then OpenAI, then Gemini with their
-    /// keys, then the on-device model, else the raw transcript.
+    /// Until the user picks, the first that can answer: Claude, then OpenAI,
+    /// then Gemini (each through its subscription or saved key), then the
+    /// on-device model, else the raw transcript.
     var automatic: Reviewer {
         Self.priority.first { (!$0.needsNetwork || !appStore) && isReady($0) } ?? .none
     }

@@ -119,8 +119,43 @@ final class AppSettings {
     }
 
     /// How Claude is reached: the subscription unless the user picks a key.
-    var claudeAccess: ClaudeAccess {
+    var claudeAccess: ProviderAccess {
         didSet { defaults.set(claudeAccess.rawValue, forKey: Keys.claudeAccess) }
+    }
+
+    /// How OpenAI is reached: the ChatGPT subscription via `codex`, or an API key.
+    var openAIAccess: ProviderAccess {
+        didSet { defaults.set(openAIAccess.rawValue, forKey: Keys.openAIAccess) }
+    }
+
+    /// How Gemini is reached: the Google subscription via `gemini`, or an API key.
+    var geminiAccess: ProviderAccess {
+        didSet { defaults.set(geminiAccess.rawValue, forKey: Keys.geminiAccess) }
+    }
+
+    func access(for provider: APIProvider) -> ProviderAccess {
+        switch provider {
+        case .anthropic: claudeAccess
+        case .openAI: openAIAccess
+        case .gemini: geminiAccess
+        }
+    }
+
+    func access(for reviewer: Reviewer) -> ProviderAccess {
+        switch reviewer {
+        case .claude: claudeAccess
+        case .openAI: openAIAccess
+        case .gemini: geminiAccess
+        case .none, .apple: .subscription
+        }
+    }
+
+    func setAccess(_ access: ProviderAccess, for provider: APIProvider) {
+        switch provider {
+        case .anthropic: claudeAccess = access
+        case .openAI: openAIAccess = access
+        case .gemini: geminiAccess = access
+        }
     }
 
     /// Each provider's API key, kept in the keychain.
@@ -157,7 +192,7 @@ final class AppSettings {
     func saveAPIKey(_ key: String, for provider: APIProvider) -> Bool {
         guard setAPIKey(key.trimmingCharacters(in: .whitespacesAndNewlines), for: provider) else { return false }
         let saved = hasAPIKey(provider)
-        if provider == .anthropic { claudeAccess = saved ? .apiKey : .subscription }
+        setAccess(saved ? .apiKey : .subscription, for: provider)
         if saved {
             reviewer = provider.reviewer
         } else if reviewerIsChosen, reviewer == provider.reviewer, provider != .anthropic {
@@ -191,6 +226,32 @@ final class AppSettings {
 
     var cliPathOverride: String {
         didSet { defaults.set(cliPathOverride, forKey: Keys.cliPathOverride) }
+    }
+
+    var codexCLIPathOverride: String {
+        didSet { defaults.set(codexCLIPathOverride, forKey: Keys.codexCLIPathOverride) }
+    }
+
+    var geminiCLIPathOverride: String {
+        didSet { defaults.set(geminiCLIPathOverride, forKey: Keys.geminiCLIPathOverride) }
+    }
+
+    func cliPathOverride(for reviewer: Reviewer) -> String {
+        switch reviewer {
+        case .claude: cliPathOverride
+        case .openAI: codexCLIPathOverride
+        case .gemini: geminiCLIPathOverride
+        case .none, .apple: ""
+        }
+    }
+
+    func setCLIPathOverride(_ path: String, for reviewer: Reviewer) {
+        switch reviewer {
+        case .claude: cliPathOverride = path
+        case .openAI: codexCLIPathOverride = path
+        case .gemini: geminiCLIPathOverride = path
+        case .none, .apple: break
+        }
     }
 
     /// One term per line.
@@ -286,13 +347,25 @@ final class AppSettings {
         sendErrorReports = ErrorReporter.userAllows(defaults)
         keepEvaluationCorpus = defaults.bool(forKey: Keys.keepEvaluationCorpus)
         suggestVocabulary = defaults.bool(forKey: Keys.suggestVocabulary)
-        claudeAccess = defaults.string(forKey: Keys.claudeAccess).flatMap(ClaudeAccess.init(rawValue:)) ?? .subscription
+        claudeAccess = defaults.string(forKey: Keys.claudeAccess).flatMap(ProviderAccess.init(rawValue:)) ?? .subscription
+        openAIAccess = .subscription
+        geminiAccess = .subscription
         cliPathOverride = defaults.string(forKey: Keys.cliPathOverride) ?? ""
+        codexCLIPathOverride = defaults.string(forKey: Keys.codexCLIPathOverride) ?? ""
+        geminiCLIPathOverride = defaults.string(forKey: Keys.geminiCLIPathOverride) ?? ""
         let initialVocabulary = defaults.string(forKey: Keys.vocabulary) ?? Self.defaultVocabulary.joined(separator: "\n")
         vocabularyText = initialVocabulary
         cachedVocabulary = Self.parseVocabulary(initialVocabulary)
         boostVocabulary = defaults.bool(forKey: Keys.boostVocabulary)
         for provider in APIProvider.allCases { loadAPIKey(provider) }
+        // Preserve existing OpenAI/Gemini API-key users who upgraded from a
+        // version before subscription CLIs existed.
+        openAIAccess =
+            defaults.string(forKey: Keys.openAIAccess).flatMap(ProviderAccess.init(rawValue:))
+            ?? (hasAPIKey(.openAI) ? .apiKey : .subscription)
+        geminiAccess =
+            defaults.string(forKey: Keys.geminiAccess).flatMap(ProviderAccess.init(rawValue:))
+            ?? (hasAPIKey(.gemini) ? .apiKey : .subscription)
     }
 
     private enum Keys {
@@ -312,7 +385,11 @@ final class AppSettings {
         static let keepEvaluationCorpus = "keepEvaluationCorpus"
         static let suggestVocabulary = "suggestVocabulary"
         static let claudeAccess = "claudeAccess"
+        static let openAIAccess = "openAIAccess"
+        static let geminiAccess = "geminiAccess"
         static let cliPathOverride = "cliPathOverride"
+        static let codexCLIPathOverride = "codexCLIPathOverride"
+        static let geminiCLIPathOverride = "geminiCLIPathOverride"
         static let vocabulary = "vocabulary"
         static let boostVocabulary = "boostVocabulary"
     }

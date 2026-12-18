@@ -8,7 +8,10 @@ struct ReviewerProblemTests {
     @Test func everyReviewerHasItsOwnTitle() {
         #expect(OutcomeMessage.title(of: .disconnected, reviewer: .claude, access: .subscription) == "Claude déconnecté")
         #expect(OutcomeMessage.title(of: .disconnected, reviewer: .claude, access: .apiKey) == "Clé Claude refusée")
-        #expect(OutcomeMessage.title(of: .disconnected, reviewer: .openAI, access: .subscription) == "Clé OpenAI refusée")
+        #expect(OutcomeMessage.title(of: .disconnected, reviewer: .openAI, access: .subscription) == "OpenAI déconnecté")
+        #expect(OutcomeMessage.title(of: .disconnected, reviewer: .openAI, access: .apiKey) == "Clé OpenAI refusée")
+        #expect(OutcomeMessage.title(of: .disconnected, reviewer: .gemini, access: .subscription) == "Gemini déconnecté")
+        #expect(OutcomeMessage.title(of: .disconnected, reviewer: .gemini, access: .apiKey) == "Clé Gemini refusée")
         #expect(OutcomeMessage.title(of: .rateLimited, reviewer: .gemini, access: .subscription) == "Limite Gemini atteinte")
     }
 
@@ -17,11 +20,17 @@ struct ReviewerProblemTests {
             OutcomeMessage.explanation(of: .disconnected, reviewer: .claude, access: .subscription)
                 == "Claude est déconnecté : reconnectez-vous pour qu'il relise vos dictées.")
         #expect(
-            OutcomeMessage.explanation(of: .disconnected, reviewer: .gemini, access: .subscription)
+            OutcomeMessage.explanation(of: .disconnected, reviewer: .openAI, access: .subscription)
+                == "OpenAI est déconnecté : reconnectez-vous pour qu'il relise vos dictées.")
+        #expect(
+            OutcomeMessage.explanation(of: .disconnected, reviewer: .gemini, access: .apiKey)
                 == APIReviewError.invalidKey(.gemini).localizedDescription)
         #expect(
-            OutcomeMessage.explanation(of: .rateLimited, reviewer: .openAI, access: .subscription)
+            OutcomeMessage.explanation(of: .rateLimited, reviewer: .openAI, access: .apiKey)
                 == APIReviewError.rateLimited(.openAI).localizedDescription)
+        #expect(
+            OutcomeMessage.explanation(of: .rateLimited, reviewer: .gemini, access: .subscription)
+                == "Limite d'utilisation de Gemini atteinte : réessayez après sa réinitialisation.")
         #expect(
             OutcomeMessage.explanation(of: .rateLimited, reviewer: .claude, access: .apiKey)
                 == APIReviewError.rateLimited(.anthropic).localizedDescription)
@@ -34,6 +43,8 @@ struct ReviewFailureTests {
         #expect(ReviewFailure(CancellationError()) == .timedOut)
         #expect(ReviewFailure(ClaudeCLIError.failed("Please run /login")) == .disconnected)
         #expect(ReviewFailure(ClaudeCLIError.failed("You've hit your session limit · resets 3:20pm")) == .rateLimited)
+        #expect(ReviewFailure(SubscriptionCLIError.failed(.openAI, "401 Unauthorized", statusCode: 401)) == .disconnected)
+        #expect(ReviewFailure(SubscriptionCLIError.failed(.gemini, "Quota exceeded", statusCode: 429)) == .rateLimited)
         #expect(ReviewFailure(APIReviewError.invalidKey(.openAI)) == .disconnected)
         #expect(ReviewFailure(APIReviewError.missingKey(.gemini)) == .disconnected)
         #expect(ReviewFailure(APIReviewError.rateLimited(.anthropic)) == .rateLimited)
@@ -43,8 +54,8 @@ struct ReviewFailureTests {
 
 /// Which reviewer the app picks until the user does.
 struct ReviewerAvailabilityTests {
-    @Test func claudeComesFirstThenTheKeysThenApple() {
-        var mac = ReviewerAvailability(appleIntelligence: true, appStore: false)
+    @Test func claudeComesFirstThenOpenAIAndGeminiThenApple() {
+        var mac = ReviewerAvailability(openAIAccess: .apiKey, geminiAccess: .apiKey, appleIntelligence: true, appStore: false)
         #expect(mac.automatic == .apple)
         mac.savedKeys = [.gemini]
         #expect(mac.automatic == .gemini)
@@ -53,6 +64,19 @@ struct ReviewerAvailabilityTests {
         mac.claudeSubscriptionReady = true
         #expect(mac.automatic == .claude)
         #expect(mac.detected == [.claude, .openAI, .gemini, .apple])
+    }
+
+    @Test func openAIAndGeminiSubscriptionsWorkLikeClaude() {
+        var mac = ReviewerAvailability(appleIntelligence: true, appStore: false)
+        #expect(mac.automatic == .apple)
+        mac.geminiSubscriptionReady = true
+        #expect(mac.automatic == .gemini)
+        mac.openAISubscriptionReady = true
+        #expect(mac.automatic == .openAI)
+        #expect(mac.detected == [.openAI, .gemini, .apple])
+        mac.openAIAccess = .apiKey
+        #expect(!mac.openAIReady)
+        #expect(mac.automatic == .gemini)
     }
 
     @Test func nothingReadyMeansTheRawTranscript() {
@@ -106,6 +130,25 @@ struct SaveAPIKeyTests {
         // Claude keeps the subscription: the choice stays.
         #expect(settings.reviewer == .claude)
     }
+    @Test func anOpenAIOrGeminiKeySwitchesAccessAndUpgradePreservesSavedKeys() {
+        let suite = "SaveAPIKeyTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let stores = Dictionary(uniqueKeysWithValues: APIProvider.allCases.map { ($0, InMemorySecret()) })
+        let settings = AppSettings(defaults: defaults, apiKeyStores: { stores[$0]! })
+        #expect(settings.openAIAccess == .subscription)
+        #expect(settings.geminiAccess == .subscription)
+
+        _ = settings.saveAPIKey("sk-openai", for: .openAI)
+        #expect(settings.openAIAccess == .apiKey)
+        _ = settings.saveAPIKey("", for: .openAI)
+        #expect(settings.openAIAccess == .subscription)
+
+        // Existing user upgrading with a saved Gemini key and no stored access preference.
+        try? stores[.gemini]?.write("AIza-test")
+        defaults.removeObject(forKey: "geminiAccess")
+        let upgraded = AppSettings(defaults: defaults, apiKeyStores: { stores[$0]! })
+        #expect(upgraded.geminiAccess == .apiKey)
+    }
 }
 
 /// The menu's line after each dictation.
@@ -118,8 +161,14 @@ struct OutcomeMessageTests {
             OutcomeMessage.error(for: .pasted(raw: true), .init(reviewer: .claude, cliFound: false))
                 == ClaudeCLIError.notFound.localizedDescription)
         #expect(
-            OutcomeMessage.error(for: .copied(raw: true), .init(reviewer: .gemini))
+            OutcomeMessage.error(for: .pasted(raw: true), .init(reviewer: .openAI, access: .subscription, cliFound: false))
+                == SubscriptionCLIError.notFound(.openAI).localizedDescription)
+        #expect(
+            OutcomeMessage.error(for: .copied(raw: true), .init(reviewer: .gemini, access: .apiKey))
                 == "L'API Gemini n'a pas répondu : texte brut inséré.")
+        #expect(
+            OutcomeMessage.error(for: .copied(raw: true), .init(reviewer: .gemini, access: .subscription))
+                == "Gemini n'a pas répondu : texte brut inséré.")
         #expect(
             OutcomeMessage.error(for: .pasted(raw: true), .init(reviewer: .apple, appleExplanation: "Désactivé"))
                 == "Désactivé")
@@ -134,7 +183,10 @@ struct OutcomeMessageTests {
     /// A lasting problem wins: it degrades every dictation until the user acts.
     @Test func aLastingProblemWins() {
         #expect(
-            OutcomeMessage.error(for: .pasted(raw: false), .init(reviewer: .openAI, problem: .disconnected))
+            OutcomeMessage.error(for: .pasted(raw: false), .init(reviewer: .openAI, access: .apiKey, problem: .disconnected))
                 == APIReviewError.invalidKey(.openAI).localizedDescription)
+        #expect(
+            OutcomeMessage.error(for: .pasted(raw: false), .init(reviewer: .openAI, access: .subscription, problem: .disconnected))
+                == "OpenAI est déconnecté : reconnectez-vous pour qu'il relise vos dictées.")
     }
 }

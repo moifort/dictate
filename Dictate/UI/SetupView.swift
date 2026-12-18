@@ -431,9 +431,75 @@ private struct ReviewStep: View {
                     }
                 }
 
-            case .openAI, .gemini:
-                if let provider = model.settings.reviewer.apiProvider {
-                    keyReviewer(provider)
+            case .openAI where model.settings.openAIAccess == .apiKey:
+                keyReviewer(.openAI)
+                if model.codexCLI.subscriptionReady {
+                    Actions {
+                        Button("Utiliser l'abonnement") { model.selectAccess(.subscription, for: .openAI) }
+                            .buttonStyle(.glass)
+                    }
+                }
+
+            case .openAI:
+                if let path = model.codexCLI.path, model.codexCLI.signedIn {
+                    subscriptionDetected(reviewer: .openAI, path: path, displayPath: model.codexCLI.displayPath(path))
+                } else {
+                    Actions {
+                        if model.codexCLI.path != nil {
+                            let title: LocalizedStringKey =
+                                model.codexCLI.isSigningIn ? "Connexion dans le navigateur…" : "Se connecter à OpenAI"
+                            Button(title) { model.signInToCodex() }
+                                .buttonStyle(.glassProminent)
+                                .disabled(model.codexCLI.isSigningIn)
+                        }
+                        Button("Revérifier") { model.recheckCodex() }
+                            .buttonStyle(.glass)
+                        apiKeyButton
+                        if model.appleIntelligence.isAvailable {
+                            Button("Utiliser Apple Intelligence") { model.selectReviewer(.apple) }
+                                .buttonStyle(.glass)
+                        }
+                        Button("Continuer sans relecture") { model.selectReviewer(.none) }
+                            .buttonStyle(.glass)
+                    }
+                    apiKeyEntry
+                    Text("Connectez-vous une fois dans Codex CLI (codex login), puis revérifiez.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+
+            case .gemini where model.settings.geminiAccess == .apiKey:
+                keyReviewer(.gemini)
+                if model.geminiCLI.subscriptionReady {
+                    Actions {
+                        Button("Utiliser l'abonnement") { model.selectAccess(.subscription, for: .gemini) }
+                            .buttonStyle(.glass)
+                    }
+                }
+
+            case .gemini:
+                if let path = model.geminiCLI.path, model.geminiCLI.signedIn {
+                    subscriptionDetected(reviewer: .gemini, path: path, displayPath: model.geminiCLI.displayPath(path))
+                } else {
+                    Actions {
+                        if model.geminiCLI.path != nil {
+                            Button("Se connecter à Gemini") { model.signInToGemini() }
+                                .buttonStyle(.glassProminent)
+                        }
+                        Button("Revérifier") { model.recheckGemini() }
+                            .buttonStyle(.glass)
+                        apiKeyButton
+                        if model.appleIntelligence.isAvailable {
+                            Button("Utiliser Apple Intelligence") { model.selectReviewer(.apple) }
+                                .buttonStyle(.glass)
+                        }
+                        Button("Continuer sans relecture") { model.selectReviewer(.none) }
+                            .buttonStyle(.glass)
+                    }
+                    apiKeyEntry
+                    Text("Connectez-vous une fois dans Gemini CLI (gemini), puis revérifiez.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
                 }
 
             case .claude where model.settings.claudeAccess == .apiKey:
@@ -547,6 +613,34 @@ private struct ReviewStep: View {
         return Text("Abonnement Claude détecté : Claude relit vos dictées.")
     }
 
+    @ViewBuilder
+    private func subscriptionDetected(reviewer: Reviewer, path: URL, displayPath: String) -> some View {
+        Group {
+            if model.settings.reviewerIsChosen {
+                Text("\(reviewer.displayName) relit vos dictées avec votre abonnement.")
+            } else if let detected = detectedSummary {
+                Text("\(Text("Abonnement \(reviewer.displayName) détecté.")) \(detected)")
+            } else {
+                Text("Abonnement \(reviewer.displayName) détecté : \(reviewer.displayName) relit vos dictées.")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.tertiary)
+        Text(displayPath)
+            .font(.caption.monospaced())
+            .foregroundStyle(.tertiary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .textSelection(.enabled)
+            .help(path.path)
+        if !model.settings.reviewerIsChosen && model.appleIntelligence.isAvailable {
+            Actions {
+                Button("Utiliser Apple Intelligence") { model.selectReviewer(.apple) }
+                    .buttonStyle(.glass)
+            }
+        }
+    }
+
     /// "Aussi détectés : clé OpenAI et Apple Intelligence. Claude passe en premier, …"
     /// Nil when the user picked, or when nothing else was found.
     private var detectedSummary: String? {
@@ -554,8 +648,11 @@ private struct ReviewStep: View {
         let chosen = model.settings.reviewer
         let others = model.detectedReviewers.filter { $0 != chosen }
         guard !others.isEmpty else { return nil }
-        let names = others.map { reviewer in
-            reviewer == .apple ? reviewer.displayName : String(localized: "clé \(reviewer.displayName)")
+        let names = others.map { reviewer -> String in
+            if reviewer == .apple { return reviewer.displayName }
+            return model.settings.access(for: reviewer) == .subscription
+                ? String(localized: "abonnement \(reviewer.displayName)")
+                : String(localized: "clé \(reviewer.displayName)")
         }
         let list = names.formatted(.list(type: .and))
         let fallback =
@@ -616,7 +713,7 @@ extension SetupStep {
         case .transcriptionModel:
             "Un modèle de transcription tourne sur ce Mac, sans réseau. Il se télécharge une seule fois, environ \(TranscriptionEngine.parakeet.downloadSize) Mo."
         case .review:
-            "Un modèle de langage retire les hésitations et corrige la ponctuation et votre jargon : Claude Haiku avec votre abonnement Claude, détecté automatiquement, ou une clé API Claude, OpenAI ou Gemini ; à défaut Apple Intelligence sur ce Mac. Au choix dans les Réglages."
+            "Un modèle de langage retire les hésitations et corrige la ponctuation et votre jargon : votre abonnement Claude, OpenAI (Codex) ou Gemini, détecté automatiquement, ou une clé API ; à défaut Apple Intelligence sur ce Mac. Au choix dans les Réglages."
         }
     }
 
