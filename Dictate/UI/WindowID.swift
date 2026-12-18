@@ -3,6 +3,7 @@ import SwiftUI
 /// The app's windows, by the identifiers SwiftUI opens them with.
 enum WindowID: String {
     case setup
+    case permissions
     case stats
     case update
     /// Not a window of its own: the Settings scene, for the screenshots.

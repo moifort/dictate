@@ -59,6 +59,13 @@ nonisolated struct SetupChecklist: Equatable, Sendable {
 
     var pending: [SetupStep] { steps.filter { !isDone($0) } }
 
+    /// Only macOS grants, independent of the language, shortcut and models.
+    var permissionSteps: [SetupStep] {
+        permissionsNeeded ? [.microphone, .inputMonitoring, .accessibility] : [.microphone]
+    }
+
+    var permissionsGranted: Bool { permissionSteps.allSatisfy(isDone) }
+
     /// The step the onboarding should show: the first one still missing.
     var current: SetupStep? { pending.first }
 

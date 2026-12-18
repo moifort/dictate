@@ -24,6 +24,12 @@ struct DictateApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultLaunchBehavior(appDelegate.needsSetup || ScreenshotMode.window == .setup ? .presented : .suppressed)
 
+        Window("Autorisations", id: WindowID.permissions.rawValue) {
+            PermissionsView(model: appDelegate.model)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(ScreenshotMode.window == .permissions ? .presented : .suppressed)
+
         Window("Statistiques", id: WindowID.stats.rawValue) {
             StatsView(history: appDelegate.model.history)
                 .modifier(ScreenshotSettingsOpener())

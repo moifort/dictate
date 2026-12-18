@@ -40,11 +40,6 @@ enum Permissions {
     static func requestInputMonitoring() {
         CGRequestListenEventAccess()
     }
-
-    static func requestAccessibility() {
-        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        AXIsProcessTrustedWithOptions(options)
-    }
     #endif
 
     static func openKeyboardSettings() {

@@ -8,12 +8,31 @@ struct SetupChecklistTests {
         #expect(!checklist.steps.contains(.inputMonitoring))
         #expect(!checklist.steps.contains(.accessibility))
         #expect(checklist.steps.contains(.microphone))
+        #expect(checklist.permissionSteps == [.microphone])
+        #expect(SetupChecklist(microphone: true, permissionsNeeded: false).permissionsGranted)
     }
 
     private let ready = SetupChecklist(
         language: true, microphone: true, inputMonitoring: true, accessibility: true,
         fnKeyFree: true, transcriptionModel: true, review: true
     )
+
+    @Test func permissionsCanBeReadyBeforeTheRestOfSetup() {
+        let checklist = SetupChecklist(microphone: true, inputMonitoring: true, accessibility: true)
+        #expect(checklist.permissionSteps == [.microphone, .inputMonitoring, .accessibility])
+        #expect(checklist.permissionsGranted)
+        #expect(!checklist.isComplete)
+    }
+
+    @Test func revokedAccessibilityIsDetectedAfterSetup() {
+        var checklist = ready
+        checklist.accessibility = false
+        #expect(!checklist.permissionsGranted)
+        #expect(checklist.pollInterval == 1)
+        checklist.accessibility = true
+        #expect(checklist.permissionsGranted)
+        #expect(checklist.pollInterval == nil)
+    }
 
     @Test func freshInstallStartsWithTheLanguage() {
         let checklist = SetupChecklist()

@@ -145,17 +145,29 @@ private struct PageSlide: Transition {
 
 // MARK: - Checklist
 
-/// Every step on one page. The one being worked on is unfolded with its
-/// explanation and buttons; a step ticks with a bounce when macOS grants it,
-/// and the next missing one unfolds a beat later.
+/// A separate window so checking permissions never changes the onboarding page.
+struct PermissionsView: View {
+    let model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            (model.setup.permissionsGranted ? Text("Tout est prêt.") : Text("Chaque ligne se coche dès que c'est accordé."))
+                .font(.headline)
+                .padding(.horizontal, 14)
+
+            ChecklistRows(model: model, steps: model.setup.permissionSteps)
+        }
+        .padding(24)
+        .frame(width: 540)
+        .onChange(of: scenePhase) {
+            if scenePhase == .active { model.checkPermissions() }
+        }
+    }
+}
+
 private struct ChecklistPage: View {
     let model: AppModel
-    @State private var unfolded: SetupStep?
-
-    init(model: AppModel) {
-        self.model = model
-        _unfolded = State(initialValue: model.setup.current)
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -170,30 +182,51 @@ private struct ChecklistPage: View {
                 .contentTransition(.opacity)
                 .padding(.top, 8)
 
-            VStack(spacing: 2) {
-                ForEach(model.setup.steps) { step in
-                    ChecklistRow(step: step, done: model.setup.isDone(step), unfolded: unfolded == step) {
-                        unfolded = unfolded == step ? nil : step
-                    } content: {
-                        StepActions(model: model, step: step)
-                    }
-                }
-            }
-            .frame(maxWidth: 480)
-            .padding(.top, 24)
-            .animation(.spring(duration: 0.4, bounce: 0.2), value: unfolded)
-            .animation(.spring(duration: 0.45, bounce: 0.3), value: model.setup)
+            ChecklistRows(model: model, steps: model.setup.steps)
+                .frame(maxWidth: 480)
+                .padding(.top, 24)
 
             Spacer(minLength: 16)
         }
         .padding(.horizontal, 48)
+    }
+}
+
+/// Only advance through the steps visible in this window.
+private struct ChecklistRows: View {
+    let model: AppModel
+    let steps: [SetupStep]
+    @State private var unfolded: SetupStep?
+
+    init(model: AppModel, steps: [SetupStep]) {
+        self.model = model
+        self.steps = steps
+        _unfolded = State(initialValue: steps.first { !model.setup.isDone($0) })
+    }
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ForEach(steps) { step in
+                ChecklistRow(step: step, done: model.setup.isDone(step), unfolded: unfolded == step) {
+                    unfolded = unfolded == step ? nil : step
+                } content: {
+                    StepActions(model: model, step: step)
+                }
+            }
+        }
+        .animation(.spring(duration: 0.4, bounce: 0.2), value: unfolded)
+        .animation(.spring(duration: 0.45, bounce: 0.3), value: model.setup)
         .onChange(of: model.setup) { old, new in
+            if let revoked = steps.first(where: { old.isDone($0) && !new.isDone($0) }) {
+                unfolded = revoked
+                return
+            }
             // The unfolded step was just granted: let the tick land, then
             // move on to the next missing one.
             guard let step = unfolded, new.isDone(step), !old.isDone(step) else { return }
             Task {
                 try? await Task.sleep(for: .seconds(0.6))
-                if unfolded == step { unfolded = model.setup.current }
+                if unfolded == step { unfolded = steps.first { !model.setup.isDone($0) } }
             }
         }
     }
@@ -278,37 +311,44 @@ private struct StepActions: View {
 
         case .microphone:
             Actions {
-                // App Review: the button before the system prompt must not ask for the grant.
-                Button(Distribution.isAppStore ? LocalizedStringKey("Continuer") : "Autoriser le micro") {
-                    Task { await Permissions.requestMicrophone() }
+                if model.setup.microphone {
+                    Button("Ouvrir les Réglages") { Permissions.openPrivacySettings("Privacy_Microphone") }
+                        .buttonStyle(.glass)
+                } else {
+                    // App Review: the button before the system prompt must not ask for the grant.
+                    Button(Distribution.isAppStore ? LocalizedStringKey("Continuer") : "Autoriser le micro") {
+                        Task { await Permissions.requestMicrophone() }
+                    }
+                    .buttonStyle(.glassProminent)
                 }
-                .buttonStyle(.glassProminent)
             }
 
         #if !APP_STORE
-        case .inputMonitoring:
-            Instructions([
-                "Ouvrez les Réglages et activez Dictate dans la liste.",
-                "S'il n'y figure pas, glissez l'app depuis le Finder dans la liste.",
-            ])
+        case .inputMonitoring, .accessibility:
+            let granted = model.setup.isDone(step)
+            if !granted {
+                Instructions([
+                    "Ouvrez les Réglages et activez Dictate dans la liste.",
+                    "S'il n'y figure pas, glissez l'app depuis le Finder dans la liste.",
+                ])
+            }
             Actions {
                 Button("Ouvrir les Réglages") {
-                    Permissions.requestInputMonitoring()
-                    Permissions.openPrivacySettings("Privacy_ListenEvent")
+                    if step == .inputMonitoring {
+                        if !granted { Permissions.requestInputMonitoring() }
+                        Permissions.openPrivacySettings("Privacy_ListenEvent")
+                    } else {
+                        // macOS may silently suppress a repeated accessibility prompt.
+                        Permissions.openPrivacySettings("Privacy_Accessibility")
+                    }
                 }
                 .buttonStyle(.glassProminent)
-                Button("Montrer dans le Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
-                }
-                .buttonStyle(.glass)
-            }
-
-        case .accessibility:
-            Actions {
-                Button("Autoriser") { Permissions.requestAccessibility() }
-                    .buttonStyle(.glassProminent)
-                Button("Ouvrir les Réglages") { Permissions.openPrivacySettings("Privacy_Accessibility") }
+                if !granted {
+                    Button("Montrer dans le Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                    }
                     .buttonStyle(.glass)
+                }
             }
         #else
         case .inputMonitoring, .accessibility:

@@ -5,7 +5,7 @@ import SwiftUI
 ///
 ///     Dictate.app/Contents/MacOS/Dictate -ScreenshotWindow settings -ScreenshotTab review
 ///
-/// Windows: setup, stats, settings. Settings tabs: general, dictation,
+/// Windows: setup, permissions, stats, settings. Settings tabs: general, dictation,
 /// lexicon, review. `-ScreenshotFlash claudeDisconnected` (or
 /// `claudeDisconnectedRaw`, `unheard`) shows that indicator flash instead, and
 /// `-ScreenshotReviewer apple` opens the delay chart on that model.

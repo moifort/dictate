@@ -45,6 +45,10 @@ struct MenuContent: View {
             Button("Évaluer le corpus (\(model.corpus.entries.count) dictées)…") { Alerts.showEvaluation(of: model.corpus) }
                 .disabled(model.corpus.entries.isEmpty)
         }
+        Button("Vérifier les autorisations…") {
+            model.checkPermissions()
+            open { openWindow(.permissions) }
+        }
         Button("Réglages…") { open { openSettings() } }
             .keyboardShortcut(",")
         Divider()

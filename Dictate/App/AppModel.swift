@@ -250,6 +250,12 @@ final class AppModel {
         ])
     }
 
+    /// A grant can be revoked after the setup monitor has stopped.
+    func checkPermissions() {
+        refreshSetup()
+        pollSetupUntilComplete()
+    }
+
     func refreshSetup() {
         // Claude is the default when its CLI is here: while it is not, keep
         // looking, so that installing it is picked up.
