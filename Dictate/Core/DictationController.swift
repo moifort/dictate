@@ -73,6 +73,7 @@ final class DictationController {
         /// ISO 639-1 code of the language being dictated.
         var language: () -> String = { "fr" }
         var enhancementEnabled: () -> Bool = { true }
+        var simplifyDictation: () -> Bool = { true }
         /// Whether the text around the cursor may be sent to the reviewer.
         var shareFieldContext: () -> Bool = { true }
         /// The engine whose model is not in memory yet, nil once dictation can start.
@@ -509,6 +510,7 @@ final class DictationController {
     }
 
     private func enhanceWithTimeout(_ transcript: Transcription, context: DictationContext) async -> Review? {
+        let localEdit = settings.simplifyDictation() && settings.language() == "fr" ? FrenchFillers.removingPrefix(from: transcript.text) : nil
         let work = Task { [enhancer, context] in
             try await enhancer.review(transcript, context: context)
         }
@@ -520,7 +522,12 @@ final class DictationController {
         do {
             var review = try await work.value
             review.text = review.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !settings.diverges(review.text, transcript.text) else {
+            if let localEdit {
+                review.text = FrenchFillers.cleanedReply(review.text, localEdit: localEdit)
+            }
+            // A string of fillers can be most of a short question. Accept that
+            // much deletion only if the result matches the local edit exactly.
+            if review.text != localEdit && settings.diverges(review.text, transcript.text) {
                 noteRawInsertion(.diverged, error: nil)
                 return nil
             }

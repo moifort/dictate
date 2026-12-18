@@ -16,6 +16,21 @@ struct AppSettingsTests {
         #expect(!settings.languageConfirmed)
     }
 
+    @Test func simplificationIsOnByDefaultAndPersistsIndependentlyOfReview() {
+        let suite = "AppSettingsTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.simplifyDictation)
+        settings.simplifyDictation = false
+        let reloaded = AppSettings(defaults: defaults)
+        #expect(!reloaded.simplifyDictation)
+        #expect(reloaded.enhancementEnabled)
+        #expect(reloaded.dictatedEmojis)
+        reloaded.simplifyDictation = true
+        #expect(AppSettings(defaults: defaults).simplifyDictation)
+    }
+
     @Test func dictatedEmojisAreOnByDefaultAndPersistWhenTurnedOff() {
         let suite = "AppSettingsTests-\(UUID().uuidString)"
         let settings = AppSettings(defaults: UserDefaults(suiteName: suite)!)

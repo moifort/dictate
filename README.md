@@ -25,9 +25,11 @@ ready-to-send text.
   focus. If none does, it waits in the clipboard, ready to paste. In the
   Claude app, Return is pressed for you and the message is sent. Pick the apps
   where that happens, or turn it off, in Settings → Dictation.
-- **Clean text, not a raw transcript.** Hesitations ("euh", "um"), repetitions
-  and false starts are removed, punctuation and capitals are fixed, misheard
-  technical terms are corrected. Your words and meaning stay as you said them.
+- **Easier reading.** By default, the reviewer removes fillers and simplifies
+  wordy sentences while keeping your meaning and tone. “Well, um, that works
+  well for me” becomes “That works well for me.” Turn off **Simplify sentences**
+  in Settings → Review to keep your phrasing. The reviewer still fixes
+  punctuation, capitalization, false starts and misheard technical terms.
 - **Follows your self-corrections.** Say the wrong word, then "pardon" (or
   "sorry", "no", "I mean") and the right one: only the correction is written.
   "Tuesday, sorry, Wednesday" becomes "Wednesday". A real "sorry" stays.

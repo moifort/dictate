@@ -522,10 +522,18 @@ private struct ReviewSettings: View {
                     }
                 }
 
+                LabeledContent("Style :") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Toggle("Simplifier les phrases", isOn: Bindable(model.settings).simplifyDictation)
+                            .onChange(of: model.settings.simplifyDictation) { model.reviewOptionsChanged() }
+                        Hint("Retire les mots parasites comme « bon » dans « Bon, on y va ? ».")
+                    }
+                }
+
                 LabeledContent("Émojis :") {
                     VStack(alignment: .leading, spacing: 6) {
                         Toggle("Insérer les émojis dictés", isOn: Bindable(model.settings).dictatedEmojis)
-                            .onChange(of: model.settings.dictatedEmojis) { model.settingsChanged() }
+                            .onChange(of: model.settings.dictatedEmojis) { model.reviewOptionsChanged() }
                         Hint("Dites « émoji fusée » ou « smiley qui pleure de rire » : 🚀, 😂.")
                     }
                 }

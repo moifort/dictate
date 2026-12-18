@@ -57,6 +57,11 @@ final class AppSettings {
         didSet { defaults.set(shareFieldContext, forKey: Keys.shareFieldContext) }
     }
 
+    /// Let the reviewer remove filler words and simplify phrasing.
+    var simplifyDictation: Bool {
+        didSet { defaults.set(simplifyDictation, forKey: Keys.simplifyDictation) }
+    }
+
     /// Turn "émoji fusée" into 🚀. On by default.
     var dictatedEmojis: Bool {
         didSet { defaults.set(dictatedEmojis, forKey: Keys.dictatedEmojis) }
@@ -262,6 +267,7 @@ final class AppSettings {
             defaults.string(forKey: Keys.pushToTalkKey).flatMap(PushToTalkKey.init(rawValue:))
             .flatMap { PushToTalkKey.available.contains($0) ? $0 : nil } ?? PushToTalkKey.available[0]
         shareFieldContext = defaults.object(forKey: Keys.shareFieldContext) as? Bool ?? true
+        simplifyDictation = defaults.object(forKey: Keys.simplifyDictation) as? Bool ?? true
         dictatedEmojis = defaults.object(forKey: Keys.dictatedEmojis) as? Bool ?? true
         autoSendEnabled = defaults.object(forKey: Keys.autoSendEnabled) as? Bool ?? true
         autoSendBundleIDs = defaults.stringArray(forKey: Keys.autoSendBundleIDs) ?? AutoSend.defaultBundleIDs
@@ -284,6 +290,7 @@ final class AppSettings {
         /// Older versions' on/off switch, read once for the migration.
         static let enhancementEnabled = "enhancementEnabled"
         static let shareFieldContext = "shareFieldContext"
+        static let simplifyDictation = "simplifyDictation"
         static let dictatedEmojis = "dictatedEmojis"
         /// Named when only Claude could be picked: kept, so "off" stays off.
         static let autoSendEnabled = "autoSendInClaude"

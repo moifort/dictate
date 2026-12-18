@@ -63,7 +63,8 @@ final class AppModel {
         let focus = FieldInspector()
         let systemPrompt = {
             PromptBuilder.systemPrompt(
-                vocabulary: settings.vocabulary, language: settings.language, emojis: settings.dictatedEmojis
+                vocabulary: settings.vocabulary, language: settings.language,
+                emojis: settings.dictatedEmojis, simplify: settings.simplifyDictation
             )
         }
         let network = network
@@ -97,6 +98,7 @@ final class AppModel {
             settings: .init(
                 language: { settings.language },
                 enhancementEnabled: { settings.enhancementEnabled },
+                simplifyDictation: { settings.simplifyDictation },
                 shareFieldContext: { settings.shareFieldContext },
                 loadingEngine: { [transcriber] in
                     // A failed load is retried by the dictation itself.
@@ -361,7 +363,15 @@ final class AppModel {
         if settings.reviewer == .claude { lastError = nil }
     }
 
-    /// Called when the vocabulary, the emojis or the CLI path change: the waiting process has a stale prompt.
+    /// A toggle takes effect on the next dictation, even if a session is already warm.
+    func reviewOptionsChanged() {
+        reviewTestResult = nil
+        enhancerReset.cancel()
+        enhancer.reset()
+        reportSettings()
+    }
+
+    /// Called when the vocabulary or the CLI path changes: the waiting process has a stale prompt.
     func settingsChanged() {
         claudeCLI.refresh()
         refreshSetup()

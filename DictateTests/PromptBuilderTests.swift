@@ -20,6 +20,24 @@ struct PromptBuilderTests {
         #expect(PromptBuilder.systemPrompt(vocabulary: [], language: "en").contains("surtout en anglais"))
     }
 
+    @Test func simplificationDistinguishesFillersFromMeaningfulWords() {
+        let prompt = PromptBuilder.systemPrompt(vocabulary: [], language: "fr")
+        #expect(prompt.contains("Simplifie les tournures lourdes"))
+        #expect(prompt.contains("« Bon, euh, c'est bon pour demain » → « C'est bon pour demain »"))
+        #expect(prompt.contains("« un bon choix »"))
+        #expect(!prompt.contains("Ne reformule pas"))
+    }
+
+    @Test func disablingSimplificationKeepsOtherReviewRules() {
+        let prompt = PromptBuilder.systemPrompt(vocabulary: ["GitHub"], language: "en", emojis: true, simplify: false)
+        #expect(prompt.contains("Ne reformule pas"))
+        #expect(!prompt.contains("mots parasites"))
+        #expect(!prompt.contains("Simplifie les tournures lourdes"))
+        #expect(prompt.contains("GitHub"))
+        #expect(prompt.contains("Émojis dictés"))
+        #expect(prompt.contains("Reprises :"))
+    }
+
     @Test func systemPromptTurnsDictatedEmojisIntoCharactersOnlyWhenAsked() {
         #expect(PromptBuilder.systemPrompt(vocabulary: [], language: "fr", emojis: true).contains("Émojis dictés"))
         #expect(!PromptBuilder.systemPrompt(vocabulary: [], language: "fr", emojis: false).contains("Émojis dictés"))

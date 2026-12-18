@@ -9,15 +9,17 @@ import Foundation
 nonisolated enum PromptBuilder {
     /// `language` is the ISO 639-1 code of the dictated language.
     /// `emojis` turns "émoji fusée" into 🚀.
-    static func systemPrompt(vocabulary: [String], language: String, emojis: Bool = false) -> String {
+    static func systemPrompt(vocabulary: [String], language: String, emojis: Bool = false, simplify: Bool = true) -> String {
         var prompt = """
             Tu nettoies une dictée vocale transcrite automatiquement. Le texte est surtout en \
             \(DictationLanguage.name(of: language)), avec du vocabulaire technique anglais (développement logiciel).
 
             Règles :
-            - Corrige uniquement : ponctuation, majuscules, hésitations (euh, ben, du coup parasites), \
-            répétitions, faux départs, reprises (voir plus bas), et termes techniques mal transcrits.
-            - Garde la langue, les mots et le sens d'origine. Ne reformule pas, ne résume pas, n'ajoute rien.
+            - Corrige la ponctuation, les majuscules et les termes techniques mal transcrits. \
+            Élimine les répétitions involontaires et les faux départs. Traite les reprises comme indiqué plus bas.
+            - Garde la langue, le sens et le ton d'origine. Ne résume pas, n'ajoute rien. \
+            Conserve les questions et leur point d'interrogation.
+            \(simplify ? simplificationRule : literalRule)
             - Début tronqué : le micro rate parfois les premières syllabes, la dictée peut donc commencer \
             par un mot amputé ou étrange qui ne colle pas au reste (« ploie la branche » pour « déploie \
             la branche »). Si le mot complet s'impose avec le sens de la phrase, rétablis-le ; sinon, \
@@ -157,6 +159,21 @@ nonisolated enum PromptBuilder {
     static func userMessage(transcription: Transcription, context: DictationContext) -> String {
         userMessage(transcript: DoubtfulWords.mark(transcription), context: context)
     }
+
+    private static let simplificationRule = """
+        - Supprime les hésitations et les mots parasites (« bon », « euh », « ben », « du coup », \
+        « en fait », « genre », « voilà » ou leurs équivalents dans la langue dictée) seulement \
+        s'ils n'apportent rien au sens. « Bon, euh, c'est bon pour demain » → « C'est bon pour demain ». \
+        Garde les mots cités et les expressions comme « un bon choix », « bon courage », « ce genre de test ».
+        - Simplifie les tournures lourdes et coupe les phrases trop longues pour faciliter la lecture. \
+        « Ce que je voudrais, en fait, c'est qu'on reporte la réunion » → « Je voudrais qu'on reporte la réunion ». \
+        Préserve tous les détails, les nuances (« peut-être »), les négations, les noms, les nombres et le code. \
+        Garde les mots d'origine si la phrase est déjà claire.
+        """
+
+    private static let literalRule = """
+        - Garde les mots d'origine, y compris les hésitations et les tics de langage. Ne reformule pas.
+        """
 
     /// Someone who misspeaks says the right word next, often after "pardon":
     /// only that word was meant. The words that announce it are everyday

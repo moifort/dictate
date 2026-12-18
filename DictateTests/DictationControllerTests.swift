@@ -199,6 +199,57 @@ struct DictationControllerTests {
         #expect(fakes.inserter.pasted == ["Fais un push."])
     }
 
+    @Test(arguments: [
+        ("Bon, on y va ?", "On y va ?"),
+        ("Bon, euh, c'est bon pour demain.", "C'est bon pour demain."),
+        ("Euh, j’ai un bon plan.", "J’ai un bon plan."),
+        ("bon, ça marche", "ça marche"),
+        ("Bon courage !", "Bon courage !"),
+        ("Bon, mais cher.", "Bon, mais cher."),
+        ("« Bon, on y va ? »", "« Bon, on y va ? »"),
+        ("Bon.", "Bon."),
+    ])
+    func trimsOnlyClearFrenchFillersLeftByTheReviewer(transcript: String, expected: String) async {
+        let (controller, fakes) = makeController(transcript: .success(transcript), enhanced: .success(transcript), guardReplies: true)
+        await dictate(controller)
+        #expect(fakes.inserter.pasted == [expected])
+        #expect(controller.lastOutcome == .pasted(raw: false))
+    }
+
+    @Test(arguments: [
+        ("Bon, on y va ?", "Bon, on y va.", "On y va ?"),
+        ("Bon, je viendrai peut-être.", "Je viendrai.", "Je viendrai peut-être."),
+        ("Bon, je ne peux pas venir.", "Je ne peux venir.", "Je ne peux pas venir."),
+    ])
+    func removingAFillerPreservesTheIntent(transcript: String, reply: String, expected: String) async {
+        let (controller, fakes) = makeController(transcript: .success(transcript), enhanced: .success(reply), guardReplies: true)
+        await dictate(controller)
+        #expect(fakes.inserter.pasted == [expected])
+    }
+
+    @Test func manyFillersCanBeDroppedOnlyWhenTheRemainingQuestionMatches() async {
+        let transcript = "Bon, du coup, en fait, on y va ?"
+        let (controller, fakes) = makeController(transcript: .success(transcript), enhanced: .success("On y va ?"), guardReplies: true)
+        await dictate(controller)
+        #expect(fakes.inserter.pasted == ["On y va ?"])
+        #expect(controller.lastOutcome == .pasted(raw: false))
+
+        let (other, rejected) = makeController(transcript: .success(transcript), enhanced: .success("On efface tout ?"), guardReplies: true)
+        await dictate(other)
+        #expect(rejected.inserter.pasted == [transcript])
+        #expect(other.lastOutcome == .pasted(raw: true))
+    }
+
+    @Test(arguments: [(false, "fr"), (true, "en")])
+    func frenchFilterRespectsTheSettingAndLanguage(enabled: Bool, language: String) async {
+        let text = "Bon, on y va ?"
+        let (controller, fakes) = makeController(transcript: .success(text), enhanced: .success(text), guardReplies: true)
+        controller.settings.simplifyDictation = { enabled }
+        controller.settings.language = { language }
+        await dictate(controller)
+        #expect(fakes.inserter.pasted == [text])
+    }
+
     @Test func pasteIntoClaudeStaysUnsentWhenAutoSendIsOff() async {
         let (controller, fakes) = makeController()
         fakes.focus.bundleID = "com.anthropic.claudefordesktop"
