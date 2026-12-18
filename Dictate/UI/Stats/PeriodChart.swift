@@ -22,10 +22,22 @@ struct PeriodChart<Marks: ChartContent>: View {
     /// The marks of one column; `dimmed` while the pointer rests on another.
     @ChartContentBuilder let marks: (_ bucket: DictationSeries.Bucket, _ dimmed: Bool) -> Marks
 
-    @State private var hovered: Date?
+    /// Quantized to the hovered bucket's start date so pointer motion within a
+    /// column never invalidates the Swift Chart.
+    @State private var selectedBucketID: Date?
+
+    private var hoveredBinding: Binding<Date?> {
+        Binding(
+            get: { selectedBucketID },
+            set: { date in
+                let bucketID = date.flatMap(series.bucket(containing:))?.id
+                if bucketID != selectedBucketID { selectedBucketID = bucketID }
+            }
+        )
+    }
 
     var body: some View {
-        let selected = hovered.flatMap(series.bucket(containing:))
+        let selected = selectedBucketID.flatMap { id in series.buckets.first { $0.id == id } }
         let chart = Chart {
             ForEach(series.buckets) { bucket in
                 marks(bucket, selected != nil && selected != bucket)
@@ -42,14 +54,12 @@ struct PeriodChart<Marks: ChartContent>: View {
                     }
             }
         }
-        .chartXSelection(value: $hovered)
+        .chartXSelection(value: hoveredBinding)
         .chartXScale(domain: series.start...series.end)
         .chartXAxis {
             AxisMarks(values: axisDates) {
                 // A date label hangs to the right of its tick by default, as
-                // on a time axis; a label that names a column sits under its middle.
-                // A date label hangs to the right of its tick, as on a time
-                // axis; a label that names a column is centred between two ticks.
+                // on a time axis; a label that names a column is centred between two ticks.
                 AxisValueLabel(format: series.period.axisFormat, centered: series.period.namesColumns)
                     .font(.caption2)
                     .foregroundStyle(Color.secondary)
@@ -89,10 +99,11 @@ struct PeriodChart<Marks: ChartContent>: View {
         case .sixMonths:
             let calendar = Calendar.current
             var dates: [Date] = []
-            var date = calendar.dateInterval(of: .month, for: series.start)!.end
+            guard var date = calendar.dateInterval(of: .month, for: series.start)?.end else { return dates }
             while date < series.end {
                 dates.append(date)
-                date = calendar.date(byAdding: .month, value: 1, to: date)!
+                guard let next = calendar.date(byAdding: .month, value: 1, to: date), next > date else { break }
+                date = next
             }
             return dates
         }

@@ -1,11 +1,10 @@
 import DictateKit
-import Foundation
 
 /// Routes Claude's cleanups to the CLI or the API, by the access picked in the settings.
 final class ClaudeEnhancer: WarmableEnhancer {
     private let access: () -> ClaudeAccess
-    let cli: any WarmableEnhancer
-    let api: any Enhancer
+    private let cli: any WarmableEnhancer
+    private let api: any Enhancer
 
     init(access: @escaping () -> ClaudeAccess, cli: any WarmableEnhancer, api: any Enhancer) {
         self.access = access

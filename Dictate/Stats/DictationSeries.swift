@@ -92,38 +92,58 @@ nonisolated struct DictationSeries: Equatable {
     init(records: [DictationRecord], period: StatsPeriod, now: Date = .now, calendar: Calendar = .current) {
         self.period = period
         let unit = period.unit
-        let current = calendar.dateInterval(of: unit, for: now)!.start
+        let current = calendar.dateInterval(of: unit, for: now)?.start ?? now
         let start: Date
         let end: Date
         if period == .day {
             start = calendar.startOfDay(for: now)
-            end = calendar.date(byAdding: .day, value: 1, to: start)!
+            end = calendar.date(byAdding: .day, value: 1, to: start) ?? start
         } else {
-            start = calendar.date(byAdding: unit, value: 1 - period.count, to: current)!
-            end = calendar.date(byAdding: unit, value: 1, to: current)!
+            start = calendar.date(byAdding: unit, value: 1 - period.count, to: current) ?? current
+            end = calendar.date(byAdding: unit, value: 1, to: current) ?? current
         }
         self.start = start
         self.end = end
 
-        let covered = records.filter { $0.date >= start && $0.date < end }
-        let grouped = Dictionary(grouping: covered) { calendar.dateInterval(of: unit, for: $0.date)!.start }
+        var grouped: [Date: [DictationRecord]] = [:]
+        var totalWords = 0
+        var totalDictations = 0
+        var totalAudio: TimeInterval = 0
+        var totalTimeSaved: TimeInterval = 0
+        var latencies: [Double] = []
+        var usedReviewers: Set<Reviewer> = []
+
+        for record in records where record.date >= start && record.date < end {
+            let bucketStart = calendar.dateInterval(of: unit, for: record.date)?.start ?? record.date
+            grouped[bucketStart, default: []].append(record)
+            totalWords += record.words
+            totalDictations += 1
+            totalAudio += record.audio
+            totalTimeSaved += record.timeSaved
+            latencies.append(record.latency)
+            if let reviewer = record.reviewer { usedReviewers.insert(reviewer) }
+        }
 
         var buckets: [Bucket] = []
+        buckets.reserveCapacity(period.count)
         var date = start
         while date < end {
-            let next = calendar.date(byAdding: unit, value: 1, to: date)!
+            let next =
+                calendar.dateInterval(of: unit, for: date)?.end
+                ?? calendar.date(byAdding: unit, value: 1, to: date)
+                ?? end
+            guard next > date else { break }
             buckets.append(Self.bucket(from: date, to: next, grouped[date] ?? []))
             date = next
         }
         self.buckets = buckets
 
-        words = covered.reduce(0) { $0 + $1.words }
-        dictations = covered.count
-        latency = DictationStats.median(covered.map(\.latency))
-        pace = Self.pace(words: words, audio: covered.reduce(0) { $0 + $1.audio })
-        let used = Set(covered.compactMap(\.reviewer))
-        reviewers = Reviewer.allCases.filter(used.contains)
-        timeSaved = covered.reduce(0) { $0 + $1.timeSaved }
+        words = totalWords
+        dictations = totalDictations
+        latency = DictationStats.median(latencies)
+        pace = Self.pace(words: totalWords, audio: totalAudio)
+        reviewers = Reviewer.allCases.filter(usedReviewers.contains)
+        timeSaved = totalTimeSaved
     }
 
     /// The column an instant falls in, if any.
@@ -132,17 +152,42 @@ nonisolated struct DictationSeries: Equatable {
     }
 
     private static func bucket(from start: Date, to end: Date, _ records: [DictationRecord]) -> Bucket {
-        Bucket(
+        guard !records.isEmpty else {
+            return Bucket(
+                date: start, end: end, words: 0, dictations: 0, audio: 0,
+                transcription: 0, enhancement: 0, latency: 0, reviewers: [:], timeSaved: 0
+            )
+        }
+        var words = 0
+        var audio: TimeInterval = 0
+        var timeSaved: TimeInterval = 0
+        var transcriptions: [Double] = []
+        var enhancements: [Double] = []
+        var latencies: [Double] = []
+        transcriptions.reserveCapacity(records.count)
+        enhancements.reserveCapacity(records.count)
+        latencies.reserveCapacity(records.count)
+        var reviewers: [Reviewer: Int] = [:]
+        for record in records {
+            words += record.words
+            audio += record.audio
+            timeSaved += record.timeSaved
+            transcriptions.append(record.transcription)
+            enhancements.append((record.enhancement ?? 0) + record.insertion)
+            latencies.append(record.latency)
+            if let reviewer = record.reviewer { reviewers[reviewer, default: 0] += 1 }
+        }
+        return Bucket(
             date: start,
             end: end,
-            words: records.reduce(0) { $0 + $1.words },
+            words: words,
             dictations: records.count,
-            audio: records.reduce(0) { $0 + $1.audio },
-            transcription: DictationStats.median(records.map(\.transcription)) ?? 0,
-            enhancement: DictationStats.median(records.map { ($0.enhancement ?? 0) + $0.insertion }) ?? 0,
-            latency: DictationStats.median(records.map(\.latency)) ?? 0,
-            reviewers: Dictionary(grouping: records.compactMap(\.reviewer)) { $0 }.mapValues(\.count),
-            timeSaved: records.reduce(0) { $0 + $1.timeSaved }
+            audio: audio,
+            transcription: DictationStats.median(transcriptions) ?? 0,
+            enhancement: DictationStats.median(enhancements) ?? 0,
+            latency: DictationStats.median(latencies) ?? 0,
+            reviewers: reviewers,
+            timeSaved: timeSaved
         )
     }
 

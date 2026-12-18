@@ -51,7 +51,7 @@ final class RecordingIndicator {
     private static let hideDelay: Duration = .milliseconds(450)
     /// The microphone usually opens in 10 to 40 ms: the spinner shows only when
     /// it takes longer, so a normal press goes straight to the waves.
-    static let startingDelay: Duration = .milliseconds(300)
+    private static let startingDelay: Duration = .milliseconds(300)
 
     init(controller: DictationController, recorder: AudioRecorder, meeting: MeetingController, detector: MeetingDetector) {
         self.controller = controller
@@ -61,6 +61,13 @@ final class RecordingIndicator {
             rootView: IndicatorView(controller: controller, recorder: recorder, meeting: meeting, detector: detector, state: state)
         )
         observeVisibility()
+    }
+
+    deinit {
+        visibilityTask?.cancel()
+        flashTask?.cancel()
+        hideTask?.cancel()
+        startingTask?.cancel()
     }
 
     /// Briefly shows how a finished dictation ended, when it needs attention.
@@ -130,6 +137,7 @@ final class RecordingIndicator {
             var previous = DictationPhase.idle
             for await (phase, _, _, _, _, _) in changes {
                 guard let self else { return }
+                let startingFromIdle = phase == .starting && previous == .idle
                 // A new press clears what is left of an earlier flash; one
                 // that comes during the recording stays beside the waves.
                 if phase == .starting, previous != .starting, state.flash != nil {
@@ -138,7 +146,7 @@ final class RecordingIndicator {
                 }
                 previous = phase
                 updateStartingDelay(phase: phase)
-                updateVisibility()
+                updateVisibility(reposition: startingFromIdle)
                 updateClicks()
             }
         }
@@ -161,7 +169,7 @@ final class RecordingIndicator {
 
     /// The window exists only while something is shown: an invisible panel at
     /// status-bar level would still appear in screen recordings and Mission Control.
-    private func updateVisibility() {
+    private func updateVisibility(reposition: Bool = false) {
         if shouldBeVisible {
             hideTask?.cancel()
             hideTask = nil
@@ -171,7 +179,7 @@ final class RecordingIndicator {
                 panel visible: \(self.panel?.isVisible ?? false), \
                 on screen: \(self.panel?.occlusionState.contains(.visible) ?? false)
                 """)
-            if let panel, panel.isVisible, placement == wantedPlacement {
+            if !reposition, let panel, panel.isVisible, placement == wantedPlacement {
                 // AppKit may keep reporting the panel as visible after the window
                 // server dropped it (suspected after a long session with sleeps):
                 // bring it back on every show, without moving it mid-dictation.
@@ -306,10 +314,15 @@ private struct IndicatorView: View {
         return Mode(main: main, processingBehind: main == .recording && processing, flash: state.flash)
     }
 
+    private static var pillTransition: some Transition {
+        .blurReplace.combined(with: .scale(0.7))
+    }
+
     var body: some View {
+        let mode = self.mode
         let hidden = mode.isHidden
         HStack(spacing: 10) {
-            content
+            content(for: mode)
         }
         .frame(height: 32)
         .padding(.horizontal, 16)
@@ -324,21 +337,21 @@ private struct IndicatorView: View {
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(for mode: Mode) -> some View {
         switch mode.main {
         case .none:
             if mode.flash == nil { Color.clear.frame(width: 30) }
         case .recording:
-            LevelWaves(spectrum: recorder.spectrum)
+            LevelWaves(recorder: recorder)
                 .id("recording")
-                .transition(.blurReplace.combined(with: .scale(0.7)))
+                .transition(Self.pillTransition)
         case .processing:
             Spinner().id("processing")
-                .transition(.blurReplace.combined(with: .scale(0.7)))
+                .transition(Self.pillTransition)
         case .meeting(let since):
             MeetingRecordingView(since: since) { meeting.stop() }
                 .id("meeting")
-                .transition(.blurReplace.combined(with: .scale(0.7)))
+                .transition(Self.pillTransition)
         case .offer:
             MeetingOfferView(
                 record: {
@@ -348,16 +361,16 @@ private struct IndicatorView: View {
                 dismiss: { detector.dismiss() }
             )
             .id("offer")
-            .transition(.blurReplace.combined(with: .scale(0.7)))
+            .transition(Self.pillTransition)
         }
         if mode.processingBehind {
             Spinner().id("behind")
-                .transition(.blurReplace.combined(with: .scale(0.7)))
+                .transition(Self.pillTransition)
         }
         if let flash = mode.flash {
             // Beside the waves or the call there is only room for the symbol.
             flashView(flash, compact: mode.main != .none && mode.main != .processing)
-                .transition(.blurReplace.combined(with: .scale(0.7)))
+                .transition(Self.pillTransition)
         }
     }
 
@@ -368,43 +381,32 @@ private struct IndicatorView: View {
             if Distribution.isAppStore && !compact {
                 // No paste here: tell how the text gets to the field.
                 HStack(spacing: 8) {
-                    BouncingSymbol(name: "doc.on.clipboard", color: .white)
+                    BouncingSymbol(name: "doc.on.clipboard", color: .primary)
                     Text("Copié, collez avec ⌘V")
                         .font(.callout)
                         .lineLimit(1)
                 }
                 .id("copied")
             } else {
-                BouncingSymbol(name: "doc.on.clipboard", color: .white)
+                BouncingSymbol(name: "doc.on.clipboard", color: .primary)
                     .id("copied")
             }
         case .unheard:
-            BouncingSymbol(name: "speaker.slash.fill", color: .white)
+            BouncingSymbol(name: "speaker.slash.fill", color: .primary)
                 .accessibilityLabel(Text("Rien entendu"))
                 .id("unheard")
         case .failed(let message):
-            HStack(spacing: 8) {
-                BouncingSymbol(name: "exclamationmark.triangle.fill", color: .orange)
-                if !compact {
-                    Text(message)
-                        .font(.callout)
-                        .lineLimit(1)
-                }
-            }
-            .id("failed")
+            warningFlash(message: message, compact: compact)
+                .id("failed")
         case .reviewerUnavailable(let problem, let raw):
-            HStack(spacing: 8) {
-                BouncingSymbol(name: "exclamationmark.triangle.fill", color: .orange)
-                if !compact {
-                    Text(raw ? "\(problem) · texte brut" : "\(problem) · relu par Apple")
-                        .font(.callout)
-                        .lineLimit(1)
-                }
-            }
+            warningFlash(
+                message: raw ? String(localized: "\(problem) · texte brut") : String(localized: "\(problem) · relu par Apple"),
+                compact: compact
+            )
             .id("reviewerUnavailable")
         case .pausedForMeeting:
             HStack(spacing: 8) {
-                BouncingSymbol(name: "pause.circle.fill", color: .white)
+                BouncingSymbol(name: "pause.circle.fill", color: .primary)
                 if !compact {
                     Text("Dictée en pause pendant l'enregistrement")
                         .font(.callout)
@@ -416,11 +418,24 @@ private struct IndicatorView: View {
         case .loading(let engine):
             HStack(spacing: 8) {
                 Spinner()
-                Text("Chargement de \(engine.displayName)…")
+                if !compact {
+                    Text("Chargement de \(engine.displayName)…")
+                        .font(.callout)
+                        .lineLimit(1)
+                }
+            }
+            .id("loading")
+        }
+    }
+
+    private func warningFlash(message: String, compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            BouncingSymbol(name: "exclamationmark.triangle.fill", color: .orange)
+            if !compact {
+                Text(message)
                     .font(.callout)
                     .lineLimit(1)
             }
-            .id("loading")
         }
     }
 }
@@ -433,7 +448,7 @@ private struct MeetingOfferView: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "video.fill")
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
             Text("Appel Meet")
                 .font(.callout)
                 .lineLimit(1)
@@ -530,7 +545,7 @@ private struct Spinner: View {
     var body: some View {
         Circle()
             .trim(from: 0, to: 0.7)
-            .stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            .stroke(.primary, style: StrokeStyle(lineWidth: 2, lineCap: .round))
             .frame(width: 14, height: 14)
             .rotationEffect(rotation)
             .onAppear {
@@ -545,19 +560,51 @@ private struct Spinner: View {
 /// band: magenta for the lows, blue for the mids, cyan for the highs. Each sits
 /// a little off centre, lows to the left and highs to the right, and the whole
 /// group leans towards whichever end the voice favours.
+///
+/// Rendered in a single Canvas so `IndicatorView` does not invalidate at the
+/// audio callback rate (~47 Hz), each wave's path is built once for both glow
+/// and stroke, and all three glows share one blur layer.
 private struct LevelWaves: View {
-    let spectrum: VoiceSpectrum
+    let recorder: AudioRecorder
+    @State private var smoother = Smoother()
+
+    private final class Smoother {
+        var spectrum = VoiceSpectrum.silent
+        var lastTime: TimeInterval?
+
+        func advance(toward target: VoiceSpectrum, at time: TimeInterval) -> VoiceSpectrum {
+            let dt = lastTime.map { min(0.1, max(0, time - $0)) } ?? (1.0 / 60.0)
+            lastTime = time
+            // Matches the responsiveness of a 70 ms spring without SwiftUI's Animatable overhead.
+            let blend = Float(1 - exp(-dt / 0.035))
+            spectrum.level += (target.level - spectrum.level) * blend
+            spectrum.low += (target.low - spectrum.low) * blend
+            spectrum.mid += (target.mid - spectrum.mid) * blend
+            spectrum.high += (target.high - spectrum.high) * blend
+            spectrum.tilt += (target.tilt - spectrum.tilt) * blend
+            return spectrum
+        }
+    }
 
     private struct Wave {
-        let colors: [Color]
-        /// Full periods across the width.
+        let gradient: Gradient
+        /// Full periods across the width, already multiplied by `frequencyScale`.
         let frequency: Double
         /// Radians per second; the sign sets the travel direction.
         let speed: Double
         let phase: Double
-        /// Where the wave peaks at rest, as a fraction of the width.
-        let center: Double
+        /// Resting centre, already pulled inward by `spread`.
+        let rest: Double
         let band: KeyPath<VoiceSpectrum, Float>
+
+        init(colors: [Color], frequency: Double, speed: Double, phase: Double, center: Double, band: KeyPath<VoiceSpectrum, Float>) {
+            gradient = Gradient(colors: [colors[0], colors[1], colors[0]])
+            self.frequency = frequency * LevelWaves.frequencyScale
+            self.speed = speed
+            self.phase = phase
+            rest = 0.5 + (center - 0.5) * LevelWaves.spread
+            self.band = band
+        }
     }
 
     /// Drawn in order, so the magenta wave sits on top like in the icon.
@@ -578,89 +625,80 @@ private struct LevelWaves: View {
 
     /// How far the tilt moves the peaks, as a fraction of the width.
     private static let lean = 0.15
-
-    // The landing page's hero ribbon, scaled down: the motion gathers in the
-    // middle third and both tails lie flat, the three peaks sit close together
-    // and the waves cross each other more often. Same numbers as `hero` in
-    // site/main.js.
-    /// Sharpens the envelope; 1.5 is the icon's full-width swell.
-    private static let focus = 5.0
     /// Pulls the three resting centres, and the lean, towards the middle.
     private static let spread = 0.4
     /// Extra periods across the width.
     private static let frequencyScale = 1.8
+    private static let leanOffset = lean * spread
+    private static let strokeStyle = StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round)
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 60)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
-            ZStack {
-                ForEach(Self.waves.indices, id: \.self) { index in
-                    let wave = Self.waves[index]
-                    let amplitude = 1 + 11 * min(1, CGFloat(spectrum[keyPath: wave.band]))
-                    let rest = 0.5 + (wave.center - 0.5) * Self.spread
-                    let center = min(0.75, max(0.25, rest + Self.lean * Self.spread * Double(spectrum.tilt)))
-                    let frequency = wave.frequency * Self.frequencyScale
-                    let gradient = LinearGradient(
-                        colors: [wave.colors[0], wave.colors[1], wave.colors[0]],
-                        startPoint: .leading, endPoint: .trailing
-                    )
+            let target = recorder.spectrum
+            Canvas { graphics, size in
+                let current = smoother.advance(toward: target, at: time)
+                let midY = size.height / 2
+                let startPoint = CGPoint(x: 0, y: midY)
+                let endPoint = CGPoint(x: size.width, y: midY)
+                let steps = max(24, Int(size.width / 2))
+                let tiltShift = Self.leanOffset * Double(current.tilt)
+
+                // Build each wave path once, then draw all glows in a single blurred layer.
+                var strokePaths: [Path] = []
+                strokePaths.reserveCapacity(Self.waves.count)
+                var shadings: [GraphicsContext.Shading] = []
+                shadings.reserveCapacity(Self.waves.count)
+
+                for wave in Self.waves {
+                    let amplitude = 1 + 11 * min(1, CGFloat(current[keyPath: wave.band]))
+                    let center = min(0.75, max(0.25, wave.rest + tiltShift))
                     let phase = wave.phase + time * wave.speed
-                    WaveShape(amplitude: amplitude, center: center, frequency: frequency, phase: phase, focus: Self.focus, closed: true)
-                        .fill(gradient)
-                        .opacity(0.35)
-                        .blur(radius: 3)
-                    WaveShape(amplitude: amplitude, center: center, frequency: frequency, phase: phase, focus: Self.focus, closed: false)
-                        .stroke(gradient, style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+                    strokePaths.append(Self.wavePath(size: size, steps: steps, amplitude: amplitude, center: center, frequency: wave.frequency, phase: phase))
+                    shadings.append(.linearGradient(wave.gradient, startPoint: startPoint, endPoint: endPoint))
+                }
+
+                graphics.drawLayer { layer in
+                    layer.opacity = 0.35
+                    layer.addFilter(.blur(radius: 3))
+                    for index in strokePaths.indices {
+                        var closed = strokePaths[index]
+                        closed.addLine(to: endPoint)
+                        closed.addLine(to: startPoint)
+                        closed.closeSubpath()
+                        layer.fill(closed, with: shadings[index])
+                    }
+                }
+                for index in strokePaths.indices {
+                    graphics.stroke(strokePaths[index], with: shadings[index], style: Self.strokeStyle)
                 }
             }
-            // Short enough to follow each syllable; the analyzer already
-            // smooths the fall.
-            .animation(.interactiveSpring(response: 0.07, dampingFraction: 0.75), value: spectrum)
         }
         // Wider than tall, like the ribbon, so the flat tails have room.
         .frame(width: 96, height: 26)
     }
-}
 
-/// One sine wave across the frame, flat at both ends and widest at `center`
-/// (the middle, like the icon, when the voice is balanced). The amplitude and
-/// the centre animate; the phase jumps with each frame.
-nonisolated private struct WaveShape: Shape {
-    var amplitude: CGFloat
-    /// Where the envelope peaks, as a fraction of the width.
-    var center: Double
-    let frequency: Double
-    let phase: Double
-    /// Exponent on the envelope: higher gathers the wave in the middle and
-    /// flattens both ends.
-    let focus: Double
-    /// Closes the wave back along the midline, for the glow under the stroke.
-    let closed: Bool
-
-    var animatableData: AnimatablePair<CGFloat, Double> {
-        get { AnimatablePair(amplitude, center) }
-        set { (amplitude, center) = (newValue.first, newValue.second) }
-    }
-
-    func path(in rect: CGRect) -> Path {
+    /// One sine wave across `size`, flat at both ends and widest at `center`.
+    private static func wavePath(
+        size: CGSize, steps: Int, amplitude: CGFloat, center: Double, frequency: Double, phase: Double
+    ) -> Path {
         var path = Path()
-        let midY = rect.midY
-        let steps = Int(rect.width)
+        let midY = size.height / 2
+        let invSteps = 1.0 / Double(steps)
+        let twoPiFreq = 2 * .pi * frequency
         // Warps the width so the envelope's peak lands on `center` while both
         // ends stay pinned to the edges.
         let warp = log(0.5) / log(center)
         for step in 0...steps {
-            let u = Double(step) / Double(steps)
+            let u = Double(step) * invSteps
             let v = pow(u, warp)
-            let envelope = pow(4 * v * (1 - v), focus)
-            let y = midY - amplitude * envelope * sin(2 * .pi * frequency * u + phase)
-            let point = CGPoint(x: rect.minX + u * rect.width, y: y)
+            // focus == 5: three multiplications instead of `pow(base, 5.0)`.
+            let base = 4 * v * (1 - v)
+            let b2 = base * base
+            let envelope = b2 * b2 * base
+            let y = midY - amplitude * envelope * sin(twoPiFreq * u + phase)
+            let point = CGPoint(x: u * size.width, y: y)
             if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
-        }
-        if closed {
-            path.addLine(to: CGPoint(x: rect.maxX, y: midY))
-            path.addLine(to: CGPoint(x: rect.minX, y: midY))
-            path.closeSubpath()
         }
         return path
     }

@@ -29,3 +29,17 @@ nonisolated struct StatsKey: Equatable {
         hour = calendar.dateInterval(of: .hour, for: now)?.start ?? now
     }
 }
+
+/// Period-independent key for `DictationStats` (which compares the last 7 days
+/// against the 28 before and sums all-time saved seconds).
+nonisolated struct StatsDayKey: Equatable {
+    let count: Int
+    let last: Date?
+    let day: Date
+
+    init(records: [DictationRecord], now: Date, calendar: Calendar = .current) {
+        count = records.count
+        last = records.last?.date
+        day = calendar.startOfDay(for: now)
+    }
+}

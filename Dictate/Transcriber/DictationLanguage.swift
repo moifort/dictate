@@ -24,9 +24,11 @@ nonisolated enum DictationLanguage {
             .first(where: supportedCodes.contains) ?? fallback
     }
 
+    private static let frenchLocale = Locale(identifier: "fr")
+
     /// The language's name in French, for the review prompt, which is written in French.
     static func name(of code: String) -> String {
-        name(of: code, in: Locale(identifier: "fr"))
+        name(of: code, in: frenchLocale)
     }
 
     /// The language's name in the interface language, for the picker.
@@ -39,12 +41,15 @@ nonisolated enum DictationLanguage {
     }
 
     /// The localization the app runs in, which may differ from the region's.
-    static var interfaceLocale: Locale {
-        Locale(identifier: Bundle.main.preferredLocalizations.first ?? "fr")
-    }
+    static let interfaceLocale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "fr")
 
     /// All supported codes, sorted by their name in the interface language for a picker.
-    static var pickerCodes: [String] { pickerCodes(in: interfaceLocale) }
+    static let pickerCodes: [String] = pickerCodes(in: interfaceLocale)
+
+    /// Precomputed picker entries in display order so SwiftUI renders allocate nothing.
+    static let pickerEntries: [(code: String, name: String)] = pickerCodes.map {
+        ($0, displayName(of: $0).localizedCapitalized)
+    }
 
     static func pickerCodes(in locale: Locale) -> [String] {
         supportedCodes.sorted {

@@ -12,13 +12,13 @@ nonisolated enum ErrorReporter {
     static let dsn = "https://62ee408852523f7fe415ffb8442943e5@o4510952263909376.ingest.de.sentry.io/4512244932673616"
 
     /// Debug builds and tests keep their errors in the console.
-    static var isBuildReporting: Bool {
+    static let isBuildReporting: Bool = {
         #if DEBUG
         false
         #else
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
         #endif
-    }
+    }()
 
     /// The user's choice in Settings → Général, on by default. Read from the
     /// defaults rather than `AppSettings`: reporting starts before them.
@@ -63,6 +63,9 @@ nonisolated enum ErrorReporter {
                 for exception in event.exceptions ?? [] {
                     exception.value = exception.value.map(scrubbed)
                 }
+                if let message = event.message {
+                    event.message = SentryMessage(formatted: scrubbed(message.formatted))
+                }
                 return event
             }
         }
@@ -72,22 +75,21 @@ nonisolated enum ErrorReporter {
     /// for a tool's whole output.
     static let maximumTextLength = 300
 
+    private static let homeDirectory = NSHomeDirectory()
+    /// Regex is not Sendable, but these are built once and only read.
+    nonisolated(unsafe) private static let userPathPattern = #//Users/[^/\s"']+/#.ignoresCase()
+    nonisolated(unsafe) private static let emailPattern = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/.ignoresCase()
+    nonisolated(unsafe) private static let apiKeyPattern = /\b(?:sk-(?:ant-)?|AIza)[A-Za-z0-9_\-*.]{6,}/.ignoresCase()
+
     /// An error's text without what could identify the user or leak a
     /// secret: home folder paths, e-mail addresses and API keys are masked,
     /// and the text is cut. The `claude` CLI's standard error and the first
     /// bytes of an API's answer end up in error descriptions.
     static func scrubbed(_ text: String) -> String {
-        var text = text.replacingOccurrences(of: NSHomeDirectory(), with: "~")
-        let masks: [(pattern: String, replacement: String)] = [
-            (#"/Users/[^/\s"']+"#, "/Users/…"),
-            (#"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#, "…@…"),
-            (#"\b(sk-(ant-)?|AIza)[A-Za-z0-9_\-*.]{6,}"#, "[key]"),
-        ]
-        for mask in masks {
-            text = text.replacingOccurrences(
-                of: mask.pattern, with: mask.replacement, options: [.regularExpression, .caseInsensitive]
-            )
-        }
+        var text = text.contains(homeDirectory) ? text.replacingOccurrences(of: homeDirectory, with: "~") : text
+        text = text.replacing(userPathPattern, with: "/Users/…")
+        text = text.replacing(emailPattern, with: "…@…")
+        text = text.replacing(apiKeyPattern, with: "[key]")
         guard text.count > maximumTextLength else { return text }
         return String(text.prefix(maximumTextLength)) + "…"
     }
@@ -125,7 +127,7 @@ nonisolated enum ErrorReporter {
     /// A failure with no `Error` behind it, say a status code or a missing screen.
     static func capture(message: String, category: String, level: SentryLevel = .error) {
         guard isEnabled else { return }
-        SentrySDK.capture(message: message) { scope in
+        SentrySDK.capture(message: scrubbed(message)) { scope in
             scope.setLevel(level)
             scope.setTag(value: category, key: "category")
         }
@@ -135,7 +137,7 @@ nonisolated enum ErrorReporter {
     static func breadcrumb(_ message: String, category: String) {
         guard isEnabled else { return }
         let crumb = Breadcrumb(level: .info, category: category)
-        crumb.message = message
+        crumb.message = scrubbed(message)
         SentrySDK.addBreadcrumb(crumb)
     }
 

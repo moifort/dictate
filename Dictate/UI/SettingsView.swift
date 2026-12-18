@@ -1,4 +1,3 @@
-import DictateKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -6,7 +5,7 @@ import UniformTypeIdentifiers
 /// column. The app itself, then the stages of a dictation: transcription,
 /// the words it must get right, the review pass.
 struct SettingsView: View {
-    @Bindable var model: AppModel
+    let model: AppModel
     @State private var tab = ScreenshotMode.settingsTab ?? .general
 
     var body: some View {
@@ -30,7 +29,7 @@ struct SettingsView: View {
 
 /// Language and engine: what turns speech into raw text.
 private struct DictationSettings: View {
-    @Bindable var model: AppModel
+    let model: AppModel
 
     var body: some View {
         Form {
@@ -156,7 +155,7 @@ private struct AutoSendAppList: View {
                         Label {
                             Text(verbatim: app.name)
                         } icon: {
-                            Image(nsImage: app.icon ?? NSImage())
+                            AppIcon(image: app.icon)
                         }
                     }
                 }
@@ -240,6 +239,19 @@ private struct AppIcon: View {
     }
 }
 
+/// Coarse animation key so download progress ticks do not re-trigger `.snappy`.
+extension TranscriberState {
+    fileprivate var animationPhase: Int {
+        switch self {
+        case .notLoaded: 0
+        case .downloading: 1
+        case .loading: 2
+        case .ready: 3
+        case .failed: 4
+        }
+    }
+}
+
 /// Switching engines loads a model of several hundred MB: until it is in
 /// memory, dictation is unavailable, and the user must know why.
 private struct EngineStatus: View {
@@ -260,7 +272,7 @@ private struct EngineStatus: View {
                 EmptyView()
             }
         }
-        .animation(.snappy, value: model.transcriber.state)
+        .animation(.snappy, value: model.transcriber.state.animationPhase)
     }
 }
 
@@ -286,7 +298,7 @@ private struct BoosterStatus: View {
                 EmptyView()
             }
         }
-        .animation(.snappy, value: model.booster.state)
+        .animation(.snappy, value: model.booster.state.animationPhase)
     }
 }
 
@@ -302,10 +314,10 @@ private struct ModelWeights: View {
             // Measured again when the engine changes or its download completes.
             .task(id: "\(engine.rawValue)-\(model.transcriber.state == .ready)") {
                 let folder = model.transcriber.modelFolder
-                diskUsage =
-                    model.transcriber.isModelDownloaded
-                    ? await Task.detached { ModelStorage.diskUsage(of: folder) }.value
-                    : nil
+                let base = folder.deletingLastPathComponent()
+                diskUsage = await Task.detached {
+                    ParakeetTranscriber.isModelDownloaded(in: base) ? ModelStorage.diskUsage(of: folder) : nil
+                }.value
             }
     }
 
@@ -320,7 +332,7 @@ private struct ModelWeights: View {
 
 /// The terms every dictation must spell right.
 private struct LexiconSettings: View {
-    @Bindable var model: AppModel
+    let model: AppModel
 
     var body: some View {
         Form {
@@ -408,7 +420,7 @@ private struct VocabularySuggestionList: View {
 
 /// Launch at login, updates and the way out, on a single label.
 private struct GeneralSettings: View {
-    @Bindable var model: AppModel
+    let model: AppModel
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -483,7 +495,7 @@ private struct ReviewerIcon: View {
 
 /// The pass that turns the raw transcription into clean text.
 private struct ReviewSettings: View {
-    @Bindable var model: AppModel
+    let model: AppModel
     /// The key field under a greyed Claude tile, opened on demand.
     @State private var enteringAPIKey = false
 
@@ -495,20 +507,24 @@ private struct ReviewSettings: View {
     }
 
     var body: some View {
+        let claudeReady = model.claudeReady
         Form {
             LabeledContent("Relecture par :") {
                 VStack(alignment: .leading, spacing: 6) {
-                    ReviewerPicker(selection: reviewer, claudeReady: model.claudeReady)
+                    ReviewerPicker(selection: reviewer, claudeReady: claudeReady)
                     Hint(reviewerHint)
                     // The binary section only shows under Claude: a greyed tile
                     // still needs a way to point at a CLI the search missed.
-                    if !model.claudeReady && model.settings.reviewer != .claude && !Distribution.isAppStore {
+                    if !claudeReady && model.settings.reviewer != .claude && !Distribution.isAppStore {
                         claudeUnavailable
                     }
                 }
             }
             // Signing in to Claude happens elsewhere: ask again each time the tab shows.
             .onAppear { model.recheckClaude() }
+            .onChange(of: claudeReady) {
+                if claudeReady { enteringAPIKey = false }
+            }
 
             // Greyed out rather than removed under "Aucun", so that the window
             // keeps its height: it is sized to its content.
@@ -566,7 +582,9 @@ private struct ReviewSettings: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Group {
-                    if model.claudeCLI.path == nil {
+                    if model.claudeCLI.isProbing {
+                        ProgressView().controlSize(.mini)
+                    } else if model.claudeCLI.path == nil {
                         Text("Claude introuvable.")
                     } else {
                         Text("Claude n'est connecté à aucun compte.")
@@ -809,23 +827,5 @@ private struct ReviewerPicker: View {
         default:
             Text(verbatim: "")
         }
-    }
-}
-
-/// The small grey explanation under a control.
-private struct Hint: View {
-    let text: Text
-
-    init(_ key: LocalizedStringKey) { text = Text(key) }
-
-    /// Already localized, or not meant to be: a path, a test result.
-    @_disfavoredOverload
-    init(_ string: String) { text = Text(verbatim: string) }
-
-    var body: some View {
-        text
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -47,6 +47,10 @@ final class Updater {
         case downloading(Double)
         case installing
         case failed(String)
+
+        var isFailed: Bool {
+            if case .failed = self { true } else { false }
+        }
     }
 
     static let repository = "moifort/dictate"
@@ -160,14 +164,15 @@ final class Updater {
             if Self.isTransient(error) {
                 // No network, or GitHub down for a moment, is the ordinary way a
                 // background check fails: the next one runs a few hours later,
-                // nobody needs to hear about it.
+                // nobody needs to hear about it. Keep any already-discovered release.
                 Log.app.info("update check skipped, GitHub unreachable: \(error.localizedDescription, privacy: .public)")
+                state = releases.isEmpty ? .idle : .available
             } else {
                 Log.app.error("update check failed: \(error.localizedDescription, privacy: .public)")
                 ErrorReporter.capture(error, "update check failed", category: "updater", level: .warning)
+                releases = []
+                state = .idle
             }
-            releases = []
-            state = .idle
         }
     }
 
@@ -233,22 +238,23 @@ final class Updater {
             defer { installTask = nil }
             state = .downloading(0)
             let current = bundleURL
-            let scratch = UpdateInstaller.scratchDirectory(nextTo: current)
-            defer { try? FileManager.default.removeItem(at: scratch) }
+            let scratch = await Task.detached { UpdateInstaller.scratchDirectory(nextTo: current) }.value
+            defer { Task.detached(priority: .utility) { try? FileManager.default.removeItem(at: scratch) } }
             do {
                 let archive = try await downloadArchive(of: release)
                 state = .installing
                 let (installer, expectation) = (installer, expectation)
                 // Not needed once extracted, whatever happens next.
-                defer { try? FileManager.default.removeItem(at: archive) }
+                defer { Task.detached(priority: .utility) { try? FileManager.default.removeItem(at: archive) } }
                 let fresh = try await installer.extract(archive, into: scratch)
                 try await installer.verify(fresh, against: expectation, version: release.version)
                 // Swapped and relaunched only between dictations: the relaunch
                 // would cut one short, and the swap must not precede it by long.
                 if !isIdle() {
                     Log.app.info("update to \(release.version, privacy: .public) ready, waiting for the dictation to end")
-                    while !isIdle() { try? await Task.sleep(for: idlePoll) }
+                    while !isIdle(), !Task.isCancelled { try? await Task.sleep(for: idlePoll) }
                 }
+                try Task.checkCancellation()
                 try await Task.detached { try installer.replace(current, with: fresh) }.value
                 Log.app.info("updated to \(release.version, privacy: .public), relaunching")
                 state = .idle
@@ -293,10 +299,12 @@ final class Updater {
     /// Same app, and the same team when this build carries one.
     static func expectation(bundle: Bundle = .main) -> UpdateInstaller.Expectation {
         var code: SecCode?
+        var staticCode: SecStaticCode?
         var info: CFDictionary?
         var team: String?
         if SecCodeCopySelf([], &code) == errSecSuccess, let code,
-            SecCodeCopySigningInformation(code as! SecStaticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+            SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
+            SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
             let info = info as? [String: Any]
         {
             team = info[kSecCodeInfoTeamIdentifier as String] as? String
@@ -349,19 +357,30 @@ final class Updater {
     }
 }
 
-/// Reports a download's progress from its task, as URLSession updates it.
+/// Reports a download's progress from its task, throttled to 1 % steps so UI
+/// updates stay light while downloads stream in.
 private nonisolated final class DownloadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let report: @Sendable (Double) -> Void
+    private let lock = NSLock()
     private var observation: NSKeyValueObservation?
+    private var lastReported: Double = -1
 
     init(_ report: @escaping @Sendable (Double) -> Void) {
         self.report = report
     }
 
     func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
-        observation = task.progress.observe(\.fractionCompleted) { [report] progress, _ in
+        let obs = task.progress.observe(\.fractionCompleted) { [weak self] progress, _ in
             // Unknown sizes report 0 until the end: nothing worth showing.
-            if progress.totalUnitCount > 0 { report(progress.fractionCompleted) }
+            guard let self, progress.totalUnitCount > 0 else { return }
+            let fraction = progress.fractionCompleted
+            let shouldReport = self.lock.withLock { () -> Bool in
+                guard fraction >= 1 || fraction - self.lastReported >= 0.01 else { return false }
+                self.lastReported = fraction
+                return true
+            }
+            if shouldReport { self.report(fraction) }
         }
+        lock.withLock { observation = obs }
     }
 }

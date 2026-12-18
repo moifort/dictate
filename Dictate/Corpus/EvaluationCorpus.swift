@@ -12,7 +12,10 @@ final class EvaluationCorpus {
     private(set) var entries: [CorpusEntry]
 
     @ObservationIgnored let folder: URL
-    private var entriesFile: JSONLinesFile<CorpusEntry> { JSONLinesFile(folder.appending(path: "entries.jsonl")) }
+    @ObservationIgnored private let entriesFile: JSONLinesFile<CorpusEntry>
+    /// Bumped by `deleteAll()` so in-flight writes from earlier dictations do
+    /// not recreate a deleted corpus.
+    @ObservationIgnored private var generation = 0
 
     /// One folder per bundle identifier, like the statistics: a Debug build
     /// must not mix its test dictations into the release's corpus.
@@ -22,17 +25,21 @@ final class EvaluationCorpus {
 
     init(folder: URL = EvaluationCorpus.defaultFolder) {
         self.folder = folder
-        entries = JSONLinesFile<CorpusEntry>(folder.appending(path: "entries.jsonl")).load()
+        entriesFile = JSONLinesFile(folder.appending(path: "entries.jsonl"))
+        entries = entriesFile.load()
     }
 
     /// Waits for the user's fixes, then keeps the dictation.
     func record(_ sample: DictationSample) async {
+        let startGeneration = generation
         let reference = await sample.followUp?.value?.corrected
+        guard generation == startGeneration else { return }
         await add(sample, reference: reference)
     }
 
     /// The audio is encoded and both files written off the main actor.
     func add(_ sample: DictationSample, reference: String?) async {
+        let startGeneration = generation
         let id = UUID()
         let entry = CorpusEntry(
             id: id,
@@ -51,6 +58,16 @@ final class EvaluationCorpus {
         )
         do {
             try await Self.write(sample.samples, to: audioURL(of: entry), entry: entry, in: entriesFile)
+            guard generation == startGeneration else {
+                // `deleteAll()` ran while this write was in flight: clean up the stale files.
+                let staleAudio = audioURL(of: entry)
+                let folder = folder
+                Task.detached(priority: .utility) {
+                    try? FileManager.default.removeItem(at: staleAudio)
+                    try? FileManager.default.removeItem(at: folder)
+                }
+                return
+            }
             entries.append(entry)
             Log.app.info("corpus: kept dictation \(self.entries.count), reference: \(reference != nil)")
         } catch {
@@ -74,6 +91,7 @@ final class EvaluationCorpus {
 
     /// Removes every recording and text kept so far.
     func deleteAll() {
+        generation += 1
         entries = []
         guard FileManager.default.fileExists(atPath: folder.path) else { return }
         do {

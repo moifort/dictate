@@ -1,4 +1,3 @@
-import DictateKit
 import Foundation
 
 /// One finished dictation as kept for the statistics: when, how much, how
@@ -54,7 +53,8 @@ nonisolated struct DictationRecord: Codable, Equatable, Sendable {
         engine = try container.decodeIfPresent(String.self, forKey: .engine).flatMap(TranscriptionEngine.init(rawValue:))
         transcription = try container.decode(TimeInterval.self, forKey: .transcription)
         enhancement = try container.decodeIfPresent(TimeInterval.self, forKey: .enhancement)
-        reviewer = enhancement == nil ? nil : try container.decodeIfPresent(Reviewer.self, forKey: .reviewer) ?? .claude
+        let rawReviewer = try container.decodeIfPresent(String.self, forKey: .reviewer)
+        reviewer = enhancement == nil ? nil : (rawReviewer.map(Reviewer.init(rawValue:)) ?? .claude)
         insertion = try container.decode(TimeInterval.self, forKey: .insertion)
     }
 

@@ -185,7 +185,7 @@ final class AppSettings {
     }
 
     /// Back to the automatic choice, e.g. once the chosen reviewer's key is removed.
-    func clearReviewerChoice() {
+    private func clearReviewerChoice() {
         reviewerChoice = nil
     }
 
@@ -195,8 +195,13 @@ final class AppSettings {
 
     /// One term per line.
     var vocabularyText: String {
-        didSet { defaults.set(vocabularyText, forKey: Keys.vocabulary) }
+        didSet {
+            defaults.set(vocabularyText, forKey: Keys.vocabulary)
+            cachedVocabulary = Self.parseVocabulary(vocabularyText)
+        }
     }
+
+    @ObservationIgnored private var cachedVocabulary: [String]
 
     /// Appends a term on its own line.
     func addToVocabulary(_ term: String) {
@@ -205,7 +210,13 @@ final class AppSettings {
     }
 
     var vocabulary: [String] {
-        vocabularyText.split(whereSeparator: \.isNewline)
+        // Touch `vocabularyText` so `@Observable` tracks changes while returning the cached list.
+        _ = vocabularyText
+        return cachedVocabulary
+    }
+
+    private static func parseVocabulary(_ text: String) -> [String] {
+        text.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
     }
@@ -277,7 +288,9 @@ final class AppSettings {
         suggestVocabulary = defaults.bool(forKey: Keys.suggestVocabulary)
         claudeAccess = defaults.string(forKey: Keys.claudeAccess).flatMap(ClaudeAccess.init(rawValue:)) ?? .subscription
         cliPathOverride = defaults.string(forKey: Keys.cliPathOverride) ?? ""
-        vocabularyText = defaults.string(forKey: Keys.vocabulary) ?? Self.defaultVocabulary.joined(separator: "\n")
+        let initialVocabulary = defaults.string(forKey: Keys.vocabulary) ?? Self.defaultVocabulary.joined(separator: "\n")
+        vocabularyText = initialVocabulary
+        cachedVocabulary = Self.parseVocabulary(initialVocabulary)
         boostVocabulary = defaults.bool(forKey: Keys.boostVocabulary)
         for provider in APIProvider.allCases { loadAPIKey(provider) }
     }

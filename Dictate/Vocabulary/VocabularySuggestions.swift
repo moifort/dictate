@@ -13,8 +13,26 @@ nonisolated struct VocabularySuggestion: Codable, Equatable, Identifiable, Senda
     let term: String
     let reason: Reason
     let date: Date
+    let id: String
 
-    var id: String { VocabularySuggestionState.key(of: term) }
+    private enum CodingKeys: String, CodingKey {
+        case term, reason, date
+    }
+
+    init(term: String, reason: Reason, date: Date) {
+        self.term = term
+        self.reason = reason
+        self.date = date
+        id = VocabularySuggestionState.key(of: term)
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let term = try container.decode(String.self, forKey: .term)
+        let reason = try container.decode(Reason.self, forKey: .reason)
+        let date = try container.decode(Date.self, forKey: .date)
+        self.init(term: term, reason: reason, date: date)
+    }
 
     /// Why the term comes up, for the settings and the menu.
     var reasonDescription: String {
@@ -57,6 +75,8 @@ nonisolated struct VocabularySuggestionState: Codable, Equatable, Sendable {
     /// a term turned down then stays turned down.
     func rekeyed() -> VocabularySuggestionState {
         var state = self
+        var seenPending: Set<String> = []
+        state.pending = pending.filter { seenPending.insert($0.id).inserted }
         state.ignored = Set(ignored.map(Self.key))
         state.sightings = [:]
         for (_, sighting) in sightings {
@@ -77,8 +97,10 @@ nonisolated struct VocabularySuggestionState: Codable, Equatable, Sendable {
     mutating func note(_ corrections: [TermCorrection], vocabulary: [String], date: Date) -> Int {
         let known = Set(vocabulary.map(Self.key))
         var added = 0
-        for correction in corrections where isNew(correction.right, known: known) {
-            sightings[Self.key(of: correction.right)] = nil
+        for correction in corrections {
+            let key = Self.key(of: correction.right)
+            guard isNew(key: key, known: known) else { continue }
+            sightings[key] = nil
             suggest(VocabularySuggestion(term: correction.right, reason: .corrected(from: correction.wrong), date: date))
             added += 1
         }
@@ -93,7 +115,7 @@ nonisolated struct VocabularySuggestionState: Codable, Equatable, Sendable {
         var added = 0
         for term in terms {
             let key = Self.key(of: term)
-            guard isNew(term, known: known) else {
+            guard isNew(key: key, known: known) else {
                 if known.contains(key) { sightings[key] = nil }
                 continue
             }
@@ -115,20 +137,23 @@ nonisolated struct VocabularySuggestionState: Codable, Equatable, Sendable {
 
     /// Drops a suggestion, once added to the vocabulary.
     mutating func remove(_ term: String) {
-        let key = Self.key(of: term)
-        pending.removeAll { $0.id == key }
-        sightings[key] = nil
+        remove(key: Self.key(of: term))
     }
 
     /// Drops a suggestion for good.
     mutating func ignore(_ term: String) {
-        remove(term)
-        ignored.insert(Self.key(of: term))
+        let key = Self.key(of: term)
+        remove(key: key)
+        ignored.insert(key)
     }
 
-    private func isNew(_ term: String, known: Set<String>) -> Bool {
-        let key = Self.key(of: term)
-        return !key.isEmpty && !known.contains(key) && !ignored.contains(key) && !pending.contains { $0.id == key }
+    private mutating func remove(key: String) {
+        pending.removeAll { $0.id == key }
+        sightings[key] = nil
+    }
+
+    private func isNew(key: String, known: Set<String>) -> Bool {
+        !key.isEmpty && !known.contains(key) && !ignored.contains(key) && !pending.contains { $0.id == key }
     }
 
     private mutating func suggest(_ suggestion: VocabularySuggestion) {
@@ -172,6 +197,7 @@ final class VocabularySuggestions {
 
     /// The waiting suggestions not in the vocabulary yet, which the user may have edited by hand.
     func pending(excluding vocabulary: [String]) -> [VocabularySuggestion] {
+        guard !state.pending.isEmpty else { return [] }
         let known = Set(vocabulary.map(VocabularySuggestionState.key))
         return state.pending.filter { !known.contains($0.id) }
     }
@@ -181,18 +207,20 @@ final class VocabularySuggestions {
         guard let corrected = followUp.corrected else { return }
         let corrections = CorrectedTerms.corrections(inserted: followUp.inserted, corrected: corrected)
         guard !corrections.isEmpty else { return }
+        let before = state
         let added = state.note(corrections, vocabulary: vocabulary, date: date)
         Log.app.info("vocabulary: \(corrections.count) corrections, \(added) new suggestions")
-        save()
+        if state != before { save() }
     }
 
     /// Counts the terms already written in the field.
     func consider(precedingText: String, vocabulary: [String], date: Date = .now) {
         let terms = RecurringTerms.terms(in: precedingText)
         guard !terms.isEmpty else { return }
+        let before = state
         let added = state.noteRecurring(terms, vocabulary: vocabulary, date: date)
         if added > 0 { Log.app.info("vocabulary: \(added) recurring terms suggested") }
-        save()
+        if state != before { save() }
     }
 
     /// Once the term is in the vocabulary.

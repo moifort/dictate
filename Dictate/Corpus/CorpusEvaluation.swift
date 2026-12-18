@@ -39,18 +39,19 @@ nonisolated struct CorpusEvaluation: Equatable, Sendable {
             let setup = Setup(engine: entry.engine, vocabularyBoosted: entry.vocabularyBoosted ?? false)
             var line = lines[setup] ?? Line()
             line.dictations += 1
+            let referenceWords = WordErrorRate.words(in: reference, normalization: normalization)
             // The transcript as it would be inserted without Claude.
             line.transcript =
                 line.transcript
                 + WordErrorRate.count(
-                    reference: reference, hypothesis: UnknownTokens.resolved(entry.transcript), normalization: normalization
+                    referenceWords: referenceWords, hypothesis: UnknownTokens.resolved(entry.transcript), normalization: normalization
                 )
             if entry.enhanced {
                 line.enhancedDictations += 1
                 line.enhanced =
                     line.enhanced
                     + WordErrorRate.count(
-                        reference: reference, hypothesis: entry.inserted, normalization: normalization
+                        referenceWords: referenceWords, hypothesis: entry.inserted, normalization: normalization
                     )
             }
             lines[setup] = line

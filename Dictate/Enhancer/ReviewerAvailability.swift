@@ -1,5 +1,3 @@
-import Foundation
-
 /// Which reviewers can answer the next dictation, from what this Mac has.
 /// A value, so the automatic choice can be tested without the app.
 nonisolated struct ReviewerAvailability: Equatable, Sendable {
@@ -29,13 +27,17 @@ nonisolated struct ReviewerAvailability: Equatable, Sendable {
         }
     }
 
+    private static let priority: [Reviewer] = [.claude, .openAI, .gemini, .apple]
+
     /// Every reviewer that can answer now, in the order of preference.
     var detected: [Reviewer] {
-        [Reviewer.claude, .openAI, .gemini, .apple].filter { (!$0.needsNetwork || !appStore) && isReady($0) }
+        Self.priority.filter { (!$0.needsNetwork || !appStore) && isReady($0) }
     }
 
     /// Until the user picks, the first that can answer: Claude (its CLI here
     /// and signed in, or a key saved), then OpenAI, then Gemini with their
     /// keys, then the on-device model, else the raw transcript.
-    var automatic: Reviewer { detected.first ?? .none }
+    var automatic: Reviewer {
+        Self.priority.first { (!$0.needsNetwork || !appStore) && isReady($0) } ?? .none
+    }
 }

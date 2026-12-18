@@ -1,4 +1,3 @@
-import DictateKit
 import SwiftUI
 
 /// Onboarding in the manner of Apple's setup assistants: a welcome page, a
@@ -6,7 +5,7 @@ import SwiftUI
 /// grants it, and a page to try a dictation. Shown at launch until
 /// `SetupChecklist` is complete.
 struct SetupView: View {
-    @Bindable var model: AppModel
+    let model: AppModel
     @Environment(\.dismissWindow) private var dismissWindow
     /// Decided once when the window opens; the permission poll never moves it.
     @State private var page: Page
@@ -383,105 +382,113 @@ private struct StepActions: View {
 /// is ready, and how to switch when it is not. Claude's subscription is
 /// detected and preferred; API keys are offered, never the default.
 private struct ReviewStep: View {
+    private static let claudeDownloadURL = URL(string: "https://claude.ai/download")!
+
     let model: AppModel
     @State private var enteringAPIKey = false
     @State private var keyProvider = APIProvider.anthropic
 
     var body: some View {
-        switch model.settings.reviewer {
-        case .none:
-            Text("Dictate insère le texte brut transcrit. La relecture s'active dans les Réglages.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+        Group {
+            switch model.settings.reviewer {
+            case .none:
+                Text("Dictate insère le texte brut transcrit. La relecture s'active dans les Réglages.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
 
-        case .apple:
-            if model.appleIntelligence.isAvailable {
-                appleReadyText
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                if !model.settings.reviewerIsChosen && !Distribution.isAppStore {
+            case .apple:
+                if model.appleIntelligence.isAvailable {
+                    appleReadyText
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                    if !model.settings.reviewerIsChosen && !Distribution.isAppStore {
+                        Actions {
+                            if model.claudeCLI.path == nil {
+                                Link("Télécharger Claude", destination: Self.claudeDownloadURL)
+                                    .buttonStyle(.glass)
+                            } else {
+                                signInButton(prominent: false)
+                            }
+                            apiKeyButton
+                        }
+                        apiKeyEntry
+                    }
+                } else {
+                    Actions {
+                        Button("Ouvrir les Réglages") { Permissions.openAppleIntelligenceSettings() }
+                            .buttonStyle(.glassProminent)
+                        if !Distribution.isAppStore {
+                            Button("Utiliser Claude") { model.selectReviewer(.claude) }
+                                .buttonStyle(.glass)
+                        }
+                        Button("Continuer sans relecture") { model.selectReviewer(.none) }
+                            .buttonStyle(.glass)
+                    }
+                    if let explanation = model.appleIntelligence.explanation {
+                        Text(explanation)
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+
+            case .openAI, .gemini:
+                if let provider = model.settings.reviewer.apiProvider {
+                    keyReviewer(provider)
+                }
+
+            case .claude where model.settings.claudeAccess == .apiKey:
+                keyReviewer(.anthropic)
+                if model.claudeCLI.subscriptionReady {
+                    Actions {
+                        Button("Utiliser l'abonnement") { model.selectClaudeAccess(.subscription) }
+                            .buttonStyle(.glass)
+                    }
+                }
+
+            case .claude:
+                if let path = model.claudeCLI.path, model.claudeCLI.signedIn {
+                    detectedText
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                    Text(model.claudeCLI.displayPath(path))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                        .help(path.path)
+                    if !model.settings.reviewerIsChosen && model.appleIntelligence.isAvailable {
+                        Actions {
+                            Button("Utiliser Apple Intelligence") { model.selectReviewer(.apple) }
+                                .buttonStyle(.glass)
+                        }
+                    }
+                } else {
                     Actions {
                         if model.claudeCLI.path == nil {
-                            Link("Télécharger Claude", destination: URL(string: "https://claude.ai/download")!)
+                            Link("Télécharger Claude", destination: Self.claudeDownloadURL)
+                                .buttonStyle(.glassProminent)
+                            Button("Revérifier") { model.recheckClaude() }
                                 .buttonStyle(.glass)
                         } else {
-                            signInButton(prominent: false)
+                            signInButton(prominent: true)
                         }
                         apiKeyButton
+                        if model.appleIntelligence.isAvailable {
+                            Button("Utiliser Apple Intelligence") { model.selectReviewer(.apple) }
+                                .buttonStyle(.glass)
+                        }
+                        Button("Continuer sans relecture") { model.selectReviewer(.none) }
+                            .buttonStyle(.glass)
                     }
                     apiKeyEntry
+                    Text("Connectez-vous une fois dans Claude Code ou l'app Claude, puis revérifiez.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
                 }
-            } else {
-                Actions {
-                    Button("Ouvrir les Réglages") { Permissions.openAppleIntelligenceSettings() }
-                        .buttonStyle(.glassProminent)
-                    if !Distribution.isAppStore {
-                        Button("Utiliser Claude") { model.selectReviewer(.claude) }
-                            .buttonStyle(.glass)
-                    }
-                    Button("Continuer sans relecture") { model.selectReviewer(.none) }
-                        .buttonStyle(.glass)
-                }
-                Text(model.appleIntelligence.explanation ?? "")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            }
-
-        case .openAI, .gemini:
-            if let provider = model.settings.reviewer.apiProvider {
-                keyReviewer(provider)
-            }
-
-        case .claude where model.settings.claudeAccess == .apiKey:
-            keyReviewer(.anthropic)
-            if model.claudeCLI.subscriptionReady {
-                Actions {
-                    Button("Utiliser l'abonnement") { model.selectClaudeAccess(.subscription) }
-                        .buttonStyle(.glass)
-                }
-            }
-
-        case .claude:
-            if let path = model.claudeCLI.path, model.claudeCLI.signedIn {
-                detectedText
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                Text(path.path)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-                if !model.settings.reviewerIsChosen && model.appleIntelligence.isAvailable {
-                    Actions {
-                        Button("Utiliser Apple Intelligence") { model.selectReviewer(.apple) }
-                            .buttonStyle(.glass)
-                    }
-                }
-            } else {
-                Actions {
-                    if model.claudeCLI.path == nil {
-                        Link("Télécharger Claude", destination: URL(string: "https://claude.ai/download")!)
-                            .buttonStyle(.glassProminent)
-                        Button("Revérifier") { model.recheckClaude() }
-                            .buttonStyle(.glass)
-                    } else {
-                        signInButton(prominent: true)
-                    }
-                    apiKeyButton
-                    if model.appleIntelligence.isAvailable {
-                        Button("Utiliser Apple Intelligence") { model.selectReviewer(.apple) }
-                            .buttonStyle(.glass)
-                    }
-                    Button("Continuer sans relecture") { model.selectReviewer(.none) }
-                        .buttonStyle(.glass)
-                }
-                apiKeyEntry
-                Text("Connectez-vous une fois dans Claude Code ou l'app Claude, puis revérifiez.")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
             }
         }
+        .onChange(of: model.settings.reviewer) { enteringAPIKey = false }
     }
 
     /// A reviewer reached with a key: the key in use, or the field to paste one.
@@ -559,17 +566,11 @@ private struct ReviewStep: View {
     }
 
     /// Opens the browser to sign Claude in; disabled while it waits for the user there.
-    @ViewBuilder private func signInButton(prominent: Bool) -> some View {
+    private func signInButton(prominent: Bool) -> some View {
         let title: LocalizedStringKey = model.claudeCLI.isSigningIn ? "Connexion dans le navigateur…" : "Se connecter à Claude"
-        if prominent {
-            Button(title) { model.signInToClaude() }
-                .buttonStyle(.glassProminent)
-                .disabled(model.claudeCLI.isSigningIn)
-        } else {
-            Button(title) { model.signInToClaude() }
-                .buttonStyle(.glass)
-                .disabled(model.claudeCLI.isSigningIn)
-        }
+        return Button(title) { model.signInToClaude() }
+            .glassButtonStyle(prominent: prominent)
+            .disabled(model.claudeCLI.isSigningIn)
     }
 
     /// Why the on-device model reviews: picked, or the automatic choice
@@ -678,8 +679,8 @@ private struct PageLayout<Hero: View, Content: View>: View {
 /// Primary button and page dots.
 private struct BottomBar: View {
     let primary: LocalizedStringKey
-    var primaryEnabled = true
-    var prominent = true
+    let primaryEnabled: Bool
+    let prominent: Bool
     let onPrimary: () -> Void
     let pageIndex: Int
     let pageCount: Int
@@ -692,7 +693,7 @@ private struct BottomBar: View {
                     .contentTransition(.opacity)
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(prominent ? AnyPrimitiveButtonStyle(.glassProminent) : AnyPrimitiveButtonStyle(.glass))
+            .glassButtonStyle(prominent: prominent)
             .controlSize(.extraLarge)
             .frame(width: 260)
             .disabled(!primaryEnabled)
@@ -707,19 +708,6 @@ private struct BottomBar: View {
             }
         }
         .animation(.snappy, value: primaryEnabled)
-    }
-}
-
-/// Lets one button switch between glass styles without duplicating the view.
-private struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle {
-    private let make: (Configuration) -> AnyView
-
-    init<S: PrimitiveButtonStyle>(_ style: S) {
-        make = { AnyView(style.makeBody(configuration: $0)) }
-    }
-
-    func makeBody(configuration: Configuration) -> some View {
-        make(configuration)
     }
 }
 
@@ -939,6 +927,15 @@ private struct TranscriptionModelProgress: View {
 
     private var size: Int { model.transcriber.engine.downloadSize }
 
+    private var animationPhase: Int {
+        switch model.transcriber.state {
+        case .notLoaded, .loading: 0
+        case .downloading: 1
+        case .ready: 2
+        case .failed: 3
+        }
+    }
+
     var body: some View {
         ZStack(alignment: .leading) {
             switch model.transcriber.state {
@@ -956,14 +953,9 @@ private struct TranscriptionModelProgress: View {
                 .id("downloading")
                 .transition(.blurReplace)
             case .loading, .notLoaded:
-                HStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
-                    (model.setup.transcriptionModel ? Text("Préparation du modèle pour ce Mac…") : Text("Connexion…"))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                .id("loading")
-                .transition(.blurReplace)
+                ProgressStatus(model.setup.transcriptionModel ? "Préparation du modèle pour ce Mac…" : "Connexion…")
+                    .id("loading")
+                    .transition(.blurReplace)
             case .failed(let message):
                 VStack(alignment: .leading, spacing: 12) {
                     Label(message, systemImage: "exclamationmark.triangle")
@@ -978,6 +970,6 @@ private struct TranscriptionModelProgress: View {
                 EmptyView()
             }
         }
-        .animation(.snappy, value: model.transcriber.state)
+        .animation(.snappy, value: animationPhase)
     }
 }

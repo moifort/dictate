@@ -28,10 +28,9 @@ nonisolated struct IdentifierMigration {
         library: URL = .libraryDirectory,
         defaults: UserDefaults = .standard,
         secret: @escaping (_ identifier: String, _ provider: APIProvider) -> SecretStore = { identifier, provider in
-            MovingSecret(
-                to: KeychainSecret(service: KeychainSecret.service(for: identifier), account: provider.keychainAccount),
-                from: KeychainSecret(service: KeychainSecret.legacyService(for: identifier), account: provider.keychainAccount)
-            )
+            identifier == AppIdentity.current
+                ? KeychainSecret.apiKey(provider, identifier: identifier)
+                : KeychainSecret.readOnlyAPIKey(provider, identifier: identifier)
         }
     ) {
         self.current = current

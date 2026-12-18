@@ -38,7 +38,7 @@ struct Uninstaller {
                 Log.app.error("uninstall left files behind: \(error.localizedDescription, privacy: .public)")
                 ErrorReporter.capture(error, "uninstall left files behind", category: "uninstaller")
             }
-            MainActor.assumeIsolated { NSApp.terminate(nil) }
+            Task { @MainActor in NSApp.terminate(nil) }
         }
     }
 

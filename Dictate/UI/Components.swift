@@ -2,6 +2,24 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// The small grey explanation under a control.
+struct Hint: View {
+    let text: Text
+
+    init(_ key: LocalizedStringKey) { text = Text(key) }
+
+    /// Already localized, or not meant to be: a path, a test result.
+    @_disfavoredOverload
+    init(_ string: String) { text = Text(verbatim: string) }
+
+    var body: some View {
+        text
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 /// A spinner and a sentence: a model downloading or loading.
 struct ProgressStatus: View {
     let text: LocalizedStringKey
@@ -40,7 +58,7 @@ struct RetryRow: View {
 struct ReviewerStatusRow<Title: View, Extra: View>: View {
     let ready: Bool
     /// Still being checked: a spinner instead of the verdict.
-    var checking = false
+    let checking: Bool
     let canTest: Bool
     let test: () -> Void
     @ViewBuilder let title: Title
@@ -72,6 +90,17 @@ struct ReviewerStatusRow<Title: View, Extra: View>: View {
             Button("Tester", action: test)
                 .disabled(!canTest)
             extra
+        }
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func glassButtonStyle(prominent: Bool) -> some View {
+        if prominent {
+            buttonStyle(.glassProminent)
+        } else {
+            buttonStyle(.glass)
         }
     }
 }

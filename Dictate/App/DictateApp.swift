@@ -64,17 +64,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Before the model: its setup already touches the microphone and the models.
         ErrorReporter.start()
         // Before the settings are read: they may come from the other identifier.
-        if !Self.isRunningTests {
+        if !Self.isRunningTests, !UserDefaults.standard.bool(forKey: Self.migrationCheckedKey) {
             let migrated = IdentifierMigration().run()
+            UserDefaults.standard.set(true, forKey: Self.migrationCheckedKey)
             if !migrated.isEmpty { Log.app.info("brought over: \(migrated.joined(separator: ", "), privacy: .public)") }
         }
         model = AppModel()
         super.init()
     }
 
-    static var isRunningTests: Bool {
+    private static let migrationCheckedKey = "identifierMigrationCompleted"
+
+    static let isRunningTests: Bool =
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-    }
 
     /// The onboarding opens at every launch until dictation can work.
     var needsSetup: Bool {

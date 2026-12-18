@@ -107,6 +107,7 @@ enum StatsPalette {
 enum StatsFormat {
     /// The next 1, 2 or 5 times a power of ten, where an automatic axis would end.
     static func axisTop(_ value: Double) -> Double {
+        guard value > 0 else { return 1 }
         let magnitude = pow(10, log10(value).rounded(.down))
         let step = [1.0, 2, 5, 10].first { $0 * magnitude >= value } ?? 10
         return step * magnitude
@@ -140,7 +141,7 @@ enum StatsFormat {
     /// The dates a series covers, under its headline figure, up to today: the
     /// current week or month is not over yet.
     static func range(_ series: DictationSeries, now: Date = .now) -> String {
-        let last = min(series.end.addingTimeInterval(-1), now)
+        let last = max(series.start, min(series.end.addingTimeInterval(-1), now))
         switch series.period {
         case .day: return series.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
         case .week, .month, .sixMonths: return (series.start..<last).formatted(.interval.day().month(.abbreviated).year())

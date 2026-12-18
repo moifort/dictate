@@ -32,9 +32,21 @@ nonisolated struct KeychainSecret: SecretStore {
 
     /// This copy's item for `provider`, moved from the legacy service on first read.
     static func apiKey(_ provider: APIProvider) -> SecretStore {
+        apiKey(provider, identifier: AppIdentity.current)
+    }
+
+    static func apiKey(_ provider: APIProvider, identifier: String) -> SecretStore {
         MovingSecret(
-            to: KeychainSecret(service: service(), account: provider.keychainAccount),
-            from: KeychainSecret(service: legacyService(), account: provider.keychainAccount)
+            to: KeychainSecret(service: service(for: identifier), account: provider.keychainAccount),
+            from: KeychainSecret(service: legacyService(for: identifier), account: provider.keychainAccount)
+        )
+    }
+
+    /// Reads the item from the current or legacy service without modifying either.
+    static func readOnlyAPIKey(_ provider: APIProvider, identifier: String) -> SecretStore {
+        FallbackSecret(
+            primary: KeychainSecret(service: service(for: identifier), account: provider.keychainAccount),
+            fallback: KeychainSecret(service: legacyService(for: identifier), account: provider.keychainAccount)
         )
     }
 
@@ -94,25 +106,44 @@ nonisolated struct MovingSecret: SecretStore {
     }
 }
 
+/// Reads `primary`, falling back to `fallback` without moving or modifying `fallback`.
+nonisolated struct FallbackSecret: SecretStore {
+    let primary: any SecretStore
+    let fallback: any SecretStore
+
+    func read() throws -> String? {
+        if let value = try primary.read() { return value }
+        return try fallback.read()
+    }
+
+    func write(_ value: String) throws {
+        try primary.write(value)
+    }
+}
+
 /// For tests and previews.
 nonisolated final class InMemorySecret: SecretStore, @unchecked Sendable {
     private let lock = NSLock()
     private var value: String?
+    private var _failure: (any Error)?
     /// Thrown by the next reads and writes, to play a locked keychain.
-    var failure: (any Error)?
+    var failure: (any Error)? {
+        get { lock.withLock { _failure } }
+        set { lock.withLock { _failure = newValue } }
+    }
 
     init(_ value: String? = nil) { self.value = value }
 
     func read() throws -> String? {
         try lock.withLock {
-            if let failure { throw failure }
+            if let _failure { throw _failure }
             return value
         }
     }
 
     func write(_ newValue: String) throws {
         try lock.withLock {
-            if let failure { throw failure }
+            if let _failure { throw _failure }
             value = newValue.isEmpty ? nil : newValue
         }
     }

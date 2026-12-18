@@ -39,6 +39,7 @@ final class AppModel {
     @ObservationIgnored private let keyMonitor = PushToTalkMonitor()
     @ObservationIgnored private var hotkeyRetry: Timer?
     @ObservationIgnored private var setupMonitor: SetupMonitor?
+    @ObservationIgnored private var reviewTestTask: Task<Void, Never>?
     /// The waiting process is replaced once the settings stop changing.
     @ObservationIgnored private let enhancerReset = Debouncer(delay: .seconds(2))
     /// The lexicon is taken into account once the user pauses typing.
@@ -140,7 +141,11 @@ final class AppModel {
             },
             onFieldContext: { context in
                 guard settings.suggestVocabulary, let text = context.precedingText else { return }
-                suggestions.consider(precedingText: text, vocabulary: settings.vocabulary)
+                let vocabulary = settings.vocabulary
+                // Run after returning so disk writes never delay the reviewer call.
+                Task { @MainActor in
+                    suggestions.consider(precedingText: text, vocabulary: vocabulary)
+                }
             }
         )
         keyMonitor.onGesture = { [weak self] gesture in
@@ -183,19 +188,22 @@ final class AppModel {
     var detectedReviewers: [Reviewer] { availability.detected }
 
     /// Whether this reviewer can answer the next dictation.
-    func isReady(_ reviewer: Reviewer) -> Bool { availability.isReady(reviewer) }
+    private func isReady(_ reviewer: Reviewer) -> Bool { availability.isReady(reviewer) }
 
     /// Claude can review, through the access the user picked.
-    var claudeReady: Bool { availability.claudeReady }
+    var claudeReady: Bool {
+        switch settings.claudeAccess {
+        case .subscription: claudeCLI.subscriptionReady
+        case .apiKey: settings.hasAPIKey(.anthropic)
+        }
+    }
 
     /// Switches between the subscription and the API key: the waiting process
     /// belongs to the previous one, and the automatic choice may move.
     func selectClaudeAccess(_ access: ClaudeAccess) {
         guard access != settings.claudeAccess else { return }
         settings.claudeAccess = access
-        reviewTestResult = nil
-        enhancer.reset()
-        settingsChanged()
+        resetReviewerNow()
     }
 
     /// Saves the key and uses it: whoever types a key wants that reviewer.
@@ -205,9 +213,7 @@ final class AppModel {
             reviewTestResult = String(localized: "La clé n'a pas pu être enregistrée dans le trousseau.")
             return
         }
-        reviewTestResult = nil
-        enhancer.reset()
-        settingsChanged()
+        resetReviewerNow()
     }
 
     func start() {
@@ -216,11 +222,10 @@ final class AppModel {
             start — microphone: \(Permissions.microphone), inputMonitoring: \(Permissions.inputMonitoring), \
             accessibility: \(Permissions.accessibility), fnKeyFree: \(Permissions.fnKeyFree)
             """)
-        claudeCLI.refresh()
-        claudeCLI.probe()
+        claudeCLI.recheck()
         enhancer.prewarm()
         Task { await transcriber.load() }
-        vocabularyBoostingChanged()
+        booster.setEnabled(!settings.boostedVocabulary.isEmpty)
         Task.detached(priority: .background) { ModelStorage.removeWhisperModel() }
         startHotkey()
         meetingDetector.start()
@@ -313,9 +318,16 @@ final class AppModel {
     func selectReviewer(_ reviewer: Reviewer) {
         guard reviewer != settings.reviewer else { return }
         settings.reviewer = reviewer
+        resetReviewerNow()
+    }
+
+    private func resetReviewerNow() {
+        reviewTestTask?.cancel()
+        reviewTestTask = nil
         reviewTestResult = nil
+        enhancerReset.cancel()
         enhancer.reset()
-        settingsChanged()
+        settingsChanged(resetEnhancer: false)
     }
 
     private func pollSetupUntilComplete() {
@@ -330,9 +342,12 @@ final class AppModel {
         hotkeyActive = Permissions.inputMonitoring && keyMonitor.start()
         Log.hotkey.info("event tap active: \(self.hotkeyActive)")
         guard !hotkeyActive, hotkeyRetry == nil else { return }
-        hotkeyRetry = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+        hotkeyRetry = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
+            guard let self else {
+                timer.invalidate()
+                return
+            }
             MainActor.assumeIsolated {
-                guard let self else { return }
                 self.hotkeyActive = Permissions.inputMonitoring && self.keyMonitor.start()
                 if self.hotkeyActive {
                     Log.hotkey.info("event tap active after retry")
@@ -365,6 +380,8 @@ final class AppModel {
 
     /// A toggle takes effect on the next dictation, even if a session is already warm.
     func reviewOptionsChanged() {
+        reviewTestTask?.cancel()
+        reviewTestTask = nil
         reviewTestResult = nil
         enhancerReset.cancel()
         enhancer.reset()
@@ -372,20 +389,23 @@ final class AppModel {
     }
 
     /// Called when the vocabulary or the CLI path changes: the waiting process has a stale prompt.
-    func settingsChanged() {
+    func settingsChanged(resetEnhancer: Bool = true) {
         claudeCLI.refresh()
         refreshSetup()
         pollSetupUntilComplete()
         reportSettings()
-        enhancerReset.schedule { [enhancer] in enhancer.reset() }
+        if resetEnhancer {
+            enhancerReset.schedule { [enhancer] in enhancer.reset() }
+        }
     }
 
     /// Each keystroke in the lexicon: the CLI lookup, the checklist, the
     /// Sentry tags and the boosting model follow once the user pauses.
     func vocabularyEdited() {
         vocabularyEdit.schedule { [weak self] in
-            self?.settingsChanged()
-            self?.vocabularyBoostingChanged()
+            guard let self else { return }
+            self.settingsChanged()
+            self.booster.setEnabled(!self.settings.boostedVocabulary.isEmpty)
         }
     }
 
@@ -402,20 +422,29 @@ final class AppModel {
 
     /// Runs the chosen reviewer on a sample dictation, for the settings.
     func testReviewer() async {
+        reviewTestTask?.cancel()
         reviewTestResult = String(localized: "Test en cours…")
-        let start = ContinuousClock.now
-        do {
-            let result = try await enhancer.enhance(
-                // A sample in the interface language, hesitations and a misheard term included.
-                transcript: String(localized: "euh bon ben je vais faire un pouche sur la branche main"),
-                context: DictationContext(category: .code)
-            )
-            let elapsed = (ContinuousClock.now - start).formatted(.units(allowed: [.seconds, .milliseconds], width: .narrow))
-            reviewTestResult = String(localized: "« \(result) » en \(elapsed)")
-        } catch {
-            ErrorReporter.capture(error, "review test from the settings failed", category: "enhancer")
-            reviewTestResult = error.localizedDescription
+        let task = Task { [enhancer] in
+            let start = ContinuousClock.now
+            do {
+                let result = try await enhancer.enhance(
+                    // A sample in the interface language, hesitations and a misheard term included.
+                    transcript: String(localized: "euh bon ben je vais faire un pouche sur la branche main"),
+                    context: DictationContext(category: .code)
+                )
+                guard !Task.isCancelled else { return }
+                let elapsed = (ContinuousClock.now - start).formatted(.units(allowed: [.seconds, .milliseconds], width: .narrow))
+                reviewTestResult = String(localized: "« \(result) » en \(elapsed)")
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                ErrorReporter.capture(error, "review test from the settings failed", category: "enhancer")
+                reviewTestResult = error.localizedDescription
+            }
         }
+        reviewTestTask = task
+        await task.value
     }
 
     /// The suggestions not answered yet, minus the terms typed into the vocabulary meanwhile.
@@ -427,6 +456,7 @@ final class AppModel {
         settings.addToVocabulary(suggestion.term)
         vocabularySuggestions.remove(suggestion)
         settingsChanged()
+        booster.setEnabled(!settings.boostedVocabulary.isEmpty)
     }
 
     func ignoreVocabularySuggestion(_ suggestion: VocabularySuggestion) {
@@ -438,6 +468,13 @@ final class AppModel {
     }
 
     func shutdown() {
+        hotkeyRetry?.invalidate()
+        hotkeyRetry = nil
+        setupMonitor?.stop()
+        enhancerReset.cancel()
+        vocabularyEdit.cancel()
+        reviewTestTask?.cancel()
+        reviewTestTask = nil
         // Closes the files: a call recorded until the quit is kept.
         meeting.stop()
         meetingDetector.stop()

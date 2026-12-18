@@ -45,35 +45,53 @@ nonisolated struct DictationStats {
     /// Seconds saved against typing, since the first dictation.
     let timeSaved: TimeInterval
 
+    private struct WindowSummary {
+        var words = 0
+        var dictations = 0
+        var audio: TimeInterval = 0
+        var latencies: [Double] = []
+        var days: Set<Date> = []
+
+        mutating func add(_ record: DictationRecord, calendar: Calendar) {
+            words += record.words
+            dictations += 1
+            audio += record.audio
+            latencies.append(record.latency)
+            days.insert(calendar.startOfDay(for: record.date))
+        }
+
+        var wordsPerDay: Double? { days.isEmpty ? nil : Double(words) / Double(days.count) }
+        var dictationsPerDay: Double? { days.isEmpty ? nil : Double(dictations) / Double(days.count) }
+        var latency: Double? { DictationStats.median(latencies) }
+        var pace: Double? { DictationSeries.pace(words: words, audio: audio) }
+    }
+
     init(records: [DictationRecord], now: Date = .now, calendar: Calendar = .current) {
         let today = calendar.startOfDay(for: now)
         isEmpty = records.isEmpty
-        timeSaved = records.reduce(0) { $0 + $1.timeSaved }
+        let recentLower = calendar.date(byAdding: .day, value: -(Self.recentDays - 1), to: today) ?? today
+        let recentUpper = calendar.date(byAdding: .day, value: 1, to: today) ?? today
+        let baselineLower = calendar.date(byAdding: .day, value: -(Self.recentDays + Self.baselineDays - 1), to: today) ?? today
 
-        func window(from start: Int, count: Int) -> [DictationRecord] {
-            let lower = calendar.date(byAdding: .day, value: -(start + count - 1), to: today)!
-            let upper = calendar.date(byAdding: .day, value: 1 - start, to: today)!
-            return records.filter { $0.date >= lower && $0.date < upper }
-        }
-        let recent = window(from: 0, count: Self.recentDays)
-        let baseline = window(from: Self.recentDays, count: Self.baselineDays)
+        var totalTimeSaved: TimeInterval = 0
+        var recent = WindowSummary()
+        var baseline = WindowSummary()
 
-        func trend(_ measure: ([DictationRecord]) -> Double?) -> Trend {
-            Trend(recent: measure(recent), baseline: measure(baseline))
-        }
-        func perActiveDay(_ value: @escaping (DictationRecord) -> Double) -> ([DictationRecord]) -> Double? {
-            { records in
-                let activeDays = Set(records.map { calendar.startOfDay(for: $0.date) }).count
-                guard activeDays > 0 else { return nil }
-                return records.reduce(0) { $0 + value($1) } / Double(activeDays)
+        for record in records {
+            totalTimeSaved += record.timeSaved
+            let date = record.date
+            if date >= recentLower && date < recentUpper {
+                recent.add(record, calendar: calendar)
+            } else if date >= baselineLower && date < recentLower {
+                baseline.add(record, calendar: calendar)
             }
         }
-        wordsPerDay = trend(perActiveDay { Double($0.words) })
-        dictationsPerDay = trend(perActiveDay { _ in 1 })
-        latency = trend { Self.median($0.map(\.latency)) }
-        pace = trend { records in
-            DictationSeries.pace(words: records.reduce(0) { $0 + $1.words }, audio: records.reduce(0) { $0 + $1.audio })
-        }
+
+        timeSaved = totalTimeSaved
+        wordsPerDay = Trend(recent: recent.wordsPerDay, baseline: baseline.wordsPerDay)
+        dictationsPerDay = Trend(recent: recent.dictationsPerDay, baseline: baseline.dictationsPerDay)
+        latency = Trend(recent: recent.latency, baseline: baseline.latency)
+        pace = Trend(recent: recent.pace, baseline: baseline.pace)
     }
 
     static func median(_ values: [Double]) -> Double? {

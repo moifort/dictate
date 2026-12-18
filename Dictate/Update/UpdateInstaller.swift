@@ -52,6 +52,7 @@ nonisolated struct UpdateInstaller: Sendable {
     }
 
     /// Unzips `archive` and returns the single `.app` it contains.
+    @concurrent
     func extract(_ archive: URL, into directory: URL) async throws -> URL {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let ditto = try await Subprocess.run(URL(filePath: "/usr/bin/ditto"), ["-xk", archive.path, directory.path], timeout: .seconds(120))
@@ -66,9 +67,14 @@ nonisolated struct UpdateInstaller: Sendable {
 
     /// Rejects anything that is not a validly signed Dictate from the same
     /// team, nested code included, or not the announced `version`.
+    @concurrent
     func verify(_ bundle: URL, against expectation: Expectation, version: String? = nil) async throws {
         if let version {
-            let found = Bundle(url: bundle)?.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+            let plistURL = bundle.appending(path: "Contents/Info.plist")
+            let found =
+                (try? Data(contentsOf: plistURL))
+                .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+                .flatMap { $0["CFBundleShortVersionString"] as? String } ?? "?"
             guard found == version else { throw UpdateError.versionMismatch(expected: version, found: found) }
         }
         let codesign = try await Subprocess.run(

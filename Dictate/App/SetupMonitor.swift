@@ -12,6 +12,15 @@ final class SetupMonitor {
         self.refresh = refresh
     }
 
+    isolated deinit {
+        timer?.invalidate()
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+
     /// Starts, adjusts or stops the polling for `checklist`.
     func follow(_ checklist: SetupChecklist) {
         let interval = checklist.pollInterval
@@ -22,9 +31,12 @@ final class SetupMonitor {
             Log.app.info("setup complete")
             return
         }
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] timer in
+            guard let self else {
+                timer.invalidate()
+                return
+            }
             MainActor.assumeIsolated {
-                guard let self else { return }
                 self.follow(self.refresh())
             }
         }

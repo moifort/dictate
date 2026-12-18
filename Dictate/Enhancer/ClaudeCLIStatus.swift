@@ -22,7 +22,6 @@ final class ClaudeCLIStatus {
     @ObservationIgnored private let locator: ClaudeCLILocator
     @ObservationIgnored private let override: () -> String
     @ObservationIgnored private var probeTask: Task<Void, Never>?
-    @ObservationIgnored private var signInTask: Task<Void, Never>?
 
     init(locator: ClaudeCLILocator = ClaudeCLILocator(), override: @escaping () -> String) {
         self.locator = locator
@@ -40,6 +39,16 @@ final class ClaudeCLIStatus {
     func refresh() {
         let found = locate()
         guard found != path else { return }
+        if found == nil {
+            probeTask?.cancel()
+            version = nil
+            isProbing = false
+            onUpdate {
+                path = nil
+                signedIn = false
+            }
+            return
+        }
         onUpdate { path = found }
         probe()
     }
@@ -60,7 +69,7 @@ final class ClaudeCLIStatus {
         isSigningIn = true
         Log.app.info("claude sign-in started")
         ErrorReporter.breadcrumb("claude sign-in started", category: "enhancer")
-        signInTask = Task {
+        Task {
             do {
                 let output = try await Subprocess.run(
                     path, ["auth", "login"], timeout: timeout, includingStandardError: true
@@ -85,9 +94,10 @@ final class ClaudeCLIStatus {
         isProbing = true
         probeTask = Task {
             async let version = ClaudeCLILocator.version(of: path)
-            // A CLI too old to answer keeps working as before: assume signed in.
+            // A CLI too old to answer `auth status` keeps working as before once `--version` succeeds.
             async let signedIn = ClaudeCLILocator.isSignedIn(path)
-            let (probedVersion, probedSignedIn) = await (version, signedIn ?? true)
+            let (probedVersion, rawSignedIn) = await (version, signedIn)
+            let probedSignedIn = probedVersion != nil ? (rawSignedIn ?? true) : (rawSignedIn ?? false)
             guard !Task.isCancelled else { return }
             Log.app.info("claude signed in: \(probedSignedIn)")
             onUpdate {

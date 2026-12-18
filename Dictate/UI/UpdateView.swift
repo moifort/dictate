@@ -4,6 +4,19 @@ import SwiftUI
 struct UpdateView: View {
     let updater: Updater
     @Environment(\.dismissWindow) private var dismissWindow
+    @State private var renderedNotes = AttributedString()
+
+    /// Coarse state for layout animation so download progress ticks do not re-trigger `.snappy`.
+    private var animationPhase: Int {
+        switch updater.state {
+        case .idle: 0
+        case .checking: 1
+        case .available: 2
+        case .downloading: 3
+        case .installing: 4
+        case .failed: 5
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -17,12 +30,14 @@ struct UpdateView: View {
                     .foregroundStyle(.secondary)
             }
 
-            ScrollView {
-                Text(notes)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if !updater.releases.isEmpty {
+                ScrollView {
+                    Text(renderedNotes)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 220)
             }
-            .frame(maxHeight: 220)
 
             status
 
@@ -40,7 +55,10 @@ struct UpdateView: View {
         }
         .padding(36)
         .frame(width: 520)
-        .animation(.snappy, value: updater.state)
+        .animation(.snappy, value: animationPhase)
+        .task(id: updater.releases) {
+            renderedNotes = Self.renderNotes(for: updater.releases)
+        }
     }
 
     private var title: String {
@@ -48,8 +66,8 @@ struct UpdateView: View {
         return updater.available.map { "Dictate \($0.version)" } ?? String(localized: "Dictate est à jour")
     }
 
-    private var notes: AttributedString {
-        let markdown = updater.releases.reversed().map { "**\($0.version)**\n\n\($0.notes.isEmpty ? String(localized: "Pas de notes.") : $0.notes)" }
+    private static func renderNotes(for releases: [Release]) -> AttributedString {
+        let markdown = releases.reversed().map { "**\($0.version)**\n\n\($0.notes.isEmpty ? String(localized: "Pas de notes.") : $0.notes)" }
             .joined(separator: "\n\n")
         return (try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(markdown)
@@ -59,28 +77,18 @@ struct UpdateView: View {
     private var status: some View {
         switch updater.state {
         case .checking:
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Recherche de mises à jour…").font(.caption).foregroundStyle(.secondary)
-            }
+            ProgressStatus("Recherche de mises à jour…")
         case .downloading(let fraction):
             ProgressView(value: fraction) { Text("Téléchargement…").font(.caption).foregroundStyle(.secondary) }
         case .installing:
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Installation…").font(.caption).foregroundStyle(.secondary)
-            }
+            ProgressStatus("Installation…")
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.callout)
         default:
             if updater.installBlocker == .notInstalled {
-                Text("Cette copie tourne depuis un dossier de build : installez-la dans Applications pour la mettre à jour.")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                Hint("Cette copie tourne depuis un dossier de build : installez-la dans Applications pour la mettre à jour.")
             } else if let blocker = updater.installBlocker {
-                Text(blocker.localizedDescription)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                Hint(blocker.localizedDescription)
             }
         }
     }

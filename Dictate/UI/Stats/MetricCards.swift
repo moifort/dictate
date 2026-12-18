@@ -1,6 +1,28 @@
 import Charts
-import DictateKit
 import SwiftUI
+
+/// Single-series bar chart shared by TimeSaved, Words, Dictations and Pace cards.
+private struct SingleBarChart: View {
+    let series: DictationSeries
+    let color: Color
+    let yLabel: String
+    let floor: Double
+    let yValue: (DictationSeries.Bucket) -> Double
+    let lollipop: (DictationSeries.Bucket) -> String?
+
+    var body: some View {
+        let peak = series.buckets.map(yValue).max() ?? 0
+        PeriodChart(series: series, peak: peak, floor: floor, value: lollipop) { bucket, dimmed in
+            BarMark(
+                x: .value("Date", bucket.date, unit: series.period.unit),
+                y: .value(yLabel, yValue(bucket))
+            )
+            .foregroundStyle(color)
+            .opacity(dimmed ? 0.4 : 1)
+            .cornerRadius(3)
+        }
+    }
+}
 
 /// The time dictating saved over typing the same words, over the period and
 /// since the first dictation.
@@ -21,20 +43,14 @@ struct TimeSavedCard: View {
                 parts: StatsFormat.duration(series.timeSaved).map { ($0.value, LocalizedStringKey($0.unit)) },
                 range: StatsFormat.range(series)
             )
-            PeriodChart(
+            SingleBarChart(
                 series: series,
-                peak: series.buckets.map(\.timeSaved).max() ?? 0,
+                color: StatsPalette.timeSaved,
+                yLabel: "Minutes",
                 floor: 10,
-                value: { $0.dictations > 0 ? StatsFormat.durationText($0.timeSaved) : nil }
-            ) { bucket, dimmed in
-                BarMark(
-                    x: .value("Date", bucket.date, unit: series.period.unit),
-                    y: .value("Minutes", max(0, bucket.timeSaved) / 60)
-                )
-                .foregroundStyle(StatsPalette.timeSaved)
-                .opacity(dimmed ? 0.4 : 1)
-                .cornerRadius(3)
-            }
+                yValue: { max(0, $0.timeSaved) / 60 },
+                lollipop: { $0.dictations > 0 ? StatsFormat.durationText($0.timeSaved) : nil }
+            )
             Text("Par rapport à une frappe au clavier à \(Int(DictationRecord.typingPace)) mots/min, temps de parole et d'attente déduits.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -52,20 +68,14 @@ struct WordsCard: View {
                 caption: "Total", value: series.words.formatted(.number), unit: "mots",
                 range: StatsFormat.range(series)
             )
-            PeriodChart(
+            SingleBarChart(
                 series: series,
-                peak: Double(series.buckets.map(\.words).max() ?? 0),
+                color: StatsPalette.words,
+                yLabel: "Mots",
                 floor: 100,
-                value: { $0.dictations > 0 ? String(localized: "\($0.words.formatted(.number)) mots") : nil }
-            ) { bucket, dimmed in
-                BarMark(
-                    x: .value("Date", bucket.date, unit: series.period.unit),
-                    y: .value("Mots", bucket.words)
-                )
-                .foregroundStyle(StatsPalette.words)
-                .opacity(dimmed ? 0.4 : 1)
-                .cornerRadius(3)
-            }
+                yValue: { Double($0.words) },
+                lollipop: { $0.dictations > 0 ? String(localized: "\($0.words.formatted(.number)) mots") : nil }
+            )
         }
     }
 }
@@ -80,20 +90,14 @@ struct DictationsCard: View {
                 caption: "Total", value: series.dictations.formatted(.number), unit: "dictées",
                 range: StatsFormat.range(series)
             )
-            PeriodChart(
+            SingleBarChart(
                 series: series,
-                peak: Double(series.buckets.map(\.dictations).max() ?? 0),
+                color: StatsPalette.dictations,
+                yLabel: "Dictées",
                 floor: 10,
-                value: { $0.dictations > 0 ? String(localized: "\($0.dictations) dictées") : nil }
-            ) { bucket, dimmed in
-                BarMark(
-                    x: .value("Date", bucket.date, unit: series.period.unit),
-                    y: .value("Dictées", bucket.dictations)
-                )
-                .foregroundStyle(StatsPalette.dictations)
-                .opacity(dimmed ? 0.4 : 1)
-                .cornerRadius(3)
-            }
+                yValue: { Double($0.dictations) },
+                lollipop: { $0.dictations > 0 ? String(localized: "\($0.dictations) dictées") : nil }
+            )
         }
     }
 }
@@ -115,40 +119,38 @@ struct LatencyCard: View {
     private let engine = TranscriptionEngine.parakeet
     /// The model picked; nil until the user picks one.
     @State private var focus = ScreenshotMode.reviewer
-    @State private var memo = Memo<Figures.Key, Figures>()
+    @State private var memo = Memo<StatsKey, PeriodData>()
 
-    /// Everything the card draws, worked out again only when the history,
-    /// the period, the hour or the model picked changed.
-    struct Figures {
-        struct Key: Equatable {
-            let stats: StatsKey
-            let focus: Reviewer?
-        }
-
+    /// Everything independent of `focus`, cached per history/period/hour so
+    /// switching reviewers in the segmented picker is O(1).
+    private struct PeriodData {
         let whole: DictationSeries
-        let shown: Reviewer?
-        let series: DictationSeries
+        let byReviewer: [Reviewer: DictationSeries]
         let peak: Double
     }
 
-    private func figures() -> Figures {
+    private func periodData() -> PeriodData {
         let engineRecords = records.filter { $0.engine == engine }
         let whole = DictationSeries(records: engineRecords, period: period, now: now)
-        let shown = Self.shownReviewer(focus, in: whole)
-        let series = DictationSeries(records: Self.records(engineRecords, reviewedBy: shown), period: period, now: now)
-        // One scale for every model, so switching shows which one is slower.
-        let peak =
-            (shown == nil
-            ? [series]
-            : whole.reviewers.map {
-                DictationSeries(records: Self.records(engineRecords, reviewedBy: $0), period: period, now: now)
-            }).map(Self.peak).max() ?? 0
-        return Figures(whole: whole, shown: shown, series: series, peak: peak)
+        guard whole.reviewers.count > 1 else {
+            return PeriodData(whole: whole, byReviewer: [:], peak: Self.peak(whole))
+        }
+        var byReviewer: [Reviewer: DictationSeries] = [:]
+        var peak: Double = 0
+        for reviewer in whole.reviewers {
+            let series = DictationSeries(records: Self.records(engineRecords, reviewedBy: reviewer), period: period, now: now)
+            byReviewer[reviewer] = series
+            peak = max(peak, Self.peak(series))
+        }
+        return PeriodData(whole: whole, byReviewer: byReviewer, peak: peak)
     }
 
     var body: some View {
-        let figures = memo.value(for: .init(stats: StatsKey(records: records, period: period, now: now), focus: focus), figures)
-        let (whole, shown, series, peak) = (figures.whole, figures.shown, figures.series, figures.peak)
+        let data = memo.value(for: StatsKey(records: records, period: period, now: now), periodData)
+        let whole = data.whole
+        let shown = Self.shownReviewer(focus, in: whole)
+        let series = shown.flatMap { data.byReviewer[$0] } ?? whole
+        let peak = data.peak
         StatsCard(title: "Délai d'affichage", symbol: "timer", color: StatsPalette.latency) {
             if let shown {
                 Picker("Relecture", selection: Binding(get: { shown }, set: { focus = $0 }).animation(.snappy)) {
@@ -179,7 +181,7 @@ struct LatencyCard: View {
             }
             PeriodChart(
                 series: series,
-                peak: Self.peak(series),
+                peak: peak,
                 floor: 1,
                 ceiling: peak,
                 value: { $0.dictations > 0 ? Self.label($0) : nil }
@@ -261,20 +263,14 @@ struct PaceCard: View {
                 caption: "Moyenne", value: series.pace.map(StatsFormat.count) ?? "—", unit: "mots/min",
                 range: StatsFormat.range(series)
             )
-            PeriodChart(
+            SingleBarChart(
                 series: series,
-                peak: series.buckets.compactMap(\.pace).max() ?? 0,
+                color: StatsPalette.pace,
+                yLabel: "Mots par minute",
                 floor: 100,
-                value: { $0.pace.map { String(localized: "\(StatsFormat.count($0)) mots/min") } }
-            ) { bucket, dimmed in
-                BarMark(
-                    x: .value("Date", bucket.date, unit: series.period.unit),
-                    y: .value("Mots par minute", bucket.pace ?? 0)
-                )
-                .foregroundStyle(StatsPalette.pace)
-                .opacity(dimmed ? 0.4 : 1)
-                .cornerRadius(3)
-            }
+                yValue: { $0.pace ?? 0 },
+                lollipop: { $0.pace.map { String(localized: "\(StatsFormat.count($0)) mots/min") } }
+            )
         }
     }
 }

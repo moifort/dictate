@@ -8,8 +8,9 @@ nonisolated struct ClaudeCLILocator: Sendable {
 
     func locate(override: String?) -> URL? {
         guard !Distribution.isAppStore else { return nil }
-        if let override, !override.isEmpty, isExecutable(URL(filePath: override)) {
-            return URL(filePath: override)
+        if let override, !override.isEmpty {
+            let candidate = URL(filePath: override)
+            if isExecutable(candidate) { return candidate }
         }
         let standalone =
             [home.appending(path: ".local/bin/claude"), home.appending(path: ".claude/local/claude")]
@@ -24,10 +25,12 @@ nonisolated struct ClaudeCLILocator: Sendable {
     private func newestBundledCLI() -> URL? {
         let root = home.appending(path: "Library/Application Support/Claude/claude-code")
         let fileManager = FileManager.default
-        let versions = (try? fileManager.contentsOfDirectory(atPath: root.path)) ?? []
-        for version in versions.sorted(by: { Version($1) < Version($0) }) {
-            let versionURL = root.appending(path: version)
-            let builds = (try? fileManager.contentsOfDirectory(atPath: versionURL.path)) ?? []
+        let versions = ((try? fileManager.contentsOfDirectory(atPath: root.path)) ?? [])
+            .map { (name: $0, version: Version($0)) }
+            .sorted { $1.version < $0.version }
+        for entry in versions {
+            let versionURL = root.appending(path: entry.name)
+            let builds = ((try? fileManager.contentsOfDirectory(atPath: versionURL.path)) ?? []).sorted(by: >)
             for build in builds {
                 let candidate = versionURL.appending(path: "\(build)/claude.app/Contents/MacOS/claude")
                 if isExecutable(candidate) { return candidate }
@@ -84,6 +87,10 @@ nonisolated struct ClaudeCLILocator: Sendable {
     }
 
     private func isExecutable(_ url: URL) -> Bool {
-        FileManager.default.isExecutableFile(atPath: url.path)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else {
+            return false
+        }
+        return FileManager.default.isExecutableFile(atPath: url.path)
     }
 }

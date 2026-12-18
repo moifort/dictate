@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct MenuContent: View {
-    @Bindable var model: AppModel
+    let model: AppModel
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
@@ -73,7 +73,7 @@ struct MenuContent: View {
                 if let release = updater.available {
                     Button("Redémarrer pour installer la mise à jour \(release.version)") {
                         // A failure, or a copy that cannot replace itself, is explained in the window.
-                        if updater.canInstall, !isFailed(updater.state) {
+                        if updater.canInstall, !updater.state.isFailed {
                             updater.install()
                         } else {
                             open { openWindow(.update) }
@@ -119,10 +119,6 @@ struct MenuContent: View {
                 NSWorkspace.shared.activateFileViewerSelecting([recording.folder])
             }
         }
-    }
-
-    private func isFailed(_ state: Updater.State) -> Bool {
-        if case .failed = state { true } else { false }
     }
 
     /// Nothing to say while everything works: only problems and progress show.
