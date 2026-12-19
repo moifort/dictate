@@ -546,6 +546,14 @@ private struct ReviewSettings: View {
                     }
                 }
 
+                LabeledContent("Mise en forme :") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Toggle("Appliquer la mise en forme dictée", isOn: Bindable(model.settings).dictatedFormatting)
+                            .onChange(of: model.settings.dictatedFormatting) { model.reviewOptionsChanged() }
+                        Hint("Dites « deux points », « à la ligne », « liste à puces », « en gras » ou « entre parenthèses ».")
+                    }
+                }
+
                 LabeledContent("Émojis :") {
                     VStack(alignment: .leading, spacing: 6) {
                         Toggle("Insérer les émojis dictés", isOn: Bindable(model.settings).dictatedEmojis)

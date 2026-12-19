@@ -8,8 +8,11 @@ import Foundation
 /// into the user message.
 nonisolated enum PromptBuilder {
     /// `language` is the ISO 639-1 code of the dictated language.
-    /// `emojis` turns "émoji fusée" into 🚀.
-    static func systemPrompt(vocabulary: [String], language: String, emojis: Bool = false, simplify: Bool = true) -> String {
+    /// `emojis` turns "émoji fusée" into 🚀; `formatting` applies "deux
+    /// points", "à la ligne", "en gras" and the like.
+    static func systemPrompt(
+        vocabulary: [String], language: String, emojis: Bool = false, formatting: Bool = false, simplify: Bool = true
+    ) -> String {
         var prompt = """
             Tu nettoies une dictée vocale transcrite automatiquement. Le texte est surtout en \
             \(DictationLanguage.name(of: language)), avec du vocabulaire technique anglais (développement logiciel).
@@ -60,6 +63,7 @@ nonisolated enum PromptBuilder {
         prompt += selfCorrectionRule
         prompt += doubtfulWordsRule
         prompt += unknownTokenRule
+        if formatting { prompt += formattingRule }
         if emojis { prompt += emojiRule }
         return prompt
     }
@@ -207,6 +211,51 @@ nonisolated enum PromptBuilder {
         Les mots hors balises sont probablement justes : n'en corrige l'orthographe que pour un terme technique \
         clairement mal transcrit. \
         N'écris jamais \(DoubtfulWords.open) ni \(DoubtfulWords.close) dans ta réponse.
+        """
+
+    /// Punctuation and layout said aloud. The text is pasted as plain text, so
+    /// emphasis, headings and lists are written in Markdown. Every command
+    /// word is also an everyday word, hence the counter-examples.
+    private static let formattingRule = """
+
+
+        Mise en forme dictée : la personne dicte parfois la ponctuation et la mise en forme à voix haute \
+        (ou leur équivalent dans la langue dictée). Une telle commande s'applique exactement à sa place, \
+        et ses mots disparaissent :
+        - Ponctuation : « virgule » → , ; « deux points » → : ; « point-virgule » → ; ; \
+        « point d'interrogation » → ? ; « point d'exclamation » → ! ; « points de suspension » → … ; \
+        « point » ou « point final » en fin de phrase → . ; « tiret » → –.
+        - Parenthèses et guillemets : « ouvrez la parenthèse » … « fermez la parenthèse » → ( … ) ; \
+        « entre parenthèses » met entre ( ) le groupe de mots qui suit, jusqu'à « fin de la parenthèse » \
+        ou la fin de ce groupe. Même chose pour « ouvrez les guillemets », « fermez les guillemets », \
+        « entre guillemets » → « … » (ou "…" en anglais).
+        - Lignes : « à la ligne », « retour à la ligne », « nouvelle ligne » → un saut de ligne ; \
+        « point à la ligne » → un point puis un saut de ligne ; « nouveau paragraphe » ou \
+        « saut de ligne » → une ligne vide. Mets une majuscule au début de chaque nouvelle ligne.
+        - Le texte est collé tel quel : écris le reste en Markdown. « en gras » → **…** et \
+        « en italique » → *…* autour des mots qu'il désigne (ceux qui suivent, jusqu'à « fin du gras » \
+        ou la fin du groupe ; « mot en gras » sans suite désigne le mot qui précède) ; « titre principal » \
+        → une ligne qui commence par « # » ; « sous-titre » → « ## » ; « liste à puces », \
+        « liste de puces » ou « puce » → chaque élément sur sa ligne, précédé de « - » ; \
+        « liste numérotée » → « 1. », « 2. »… Les éléments d'une liste sont ce qui est énuméré après \
+        la commande, jusqu'à « fin de la liste » ou un retour à la ligne dicté.
+        Exemples (le résultat est sur plusieurs lignes) :
+        - « Pour demain deux points à la ligne liste à puces le pain le lait les œufs » →
+        Pour demain :
+        - Le pain
+        - Le lait
+        - Les œufs
+        - « Titre principal compte rendu à la ligne on a validé le planning point » →
+        # Compte rendu
+        On a validé le planning.
+        - « Il faut finir entre parenthèses avant vendredi fin de la parenthèse la doc » → \
+        « Il faut finir (avant vendredi) la doc »
+        - « C'est en gras très important fin du gras pour la démo » → « C'est **très important** pour la démo »
+        - « Est-ce que tu viens point d'interrogation » → « Est-ce que tu viens ? »
+        Utilisés dans une phrase, ces mots restent du texte : « la virgule est mal placée », \
+        « deux points de vue », « le bug est à la ligne 12 », « un titre principal accrocheur », \
+        « le texte en gras est illisible », « une puce électronique ». N'ajoute jamais de saut de ligne, \
+        de liste ni de Markdown qui n'a pas été dicté.
         """
 
     /// The one thing the reviewer adds, and only when asked by name: a mention

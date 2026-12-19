@@ -38,6 +38,15 @@ struct PromptBuilderTests {
         #expect(prompt.contains("Reprises :"))
     }
 
+    @Test func systemPromptAppliesDictatedFormattingOnlyWhenAsked() {
+        let prompt = PromptBuilder.systemPrompt(vocabulary: [], language: "fr", formatting: true)
+        #expect(prompt.contains("Mise en forme dictée"))
+        #expect(prompt.contains("« deux points » → :"))
+        #expect(prompt.contains("Markdown"))
+        #expect(prompt.contains("« le bug est à la ligne 12 »"))
+        #expect(!PromptBuilder.systemPrompt(vocabulary: [], language: "fr", formatting: false).contains("Mise en forme dictée"))
+    }
+
     @Test func systemPromptTurnsDictatedEmojisIntoCharactersOnlyWhenAsked() {
         #expect(PromptBuilder.systemPrompt(vocabulary: [], language: "fr", emojis: true).contains("Émojis dictés"))
         #expect(!PromptBuilder.systemPrompt(vocabulary: [], language: "fr", emojis: false).contains("Émojis dictés"))

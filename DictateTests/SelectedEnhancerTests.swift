@@ -215,6 +215,10 @@ struct SelectedEnhancerTests {
         ("Smiley qui pleure de rire.", "😂"),
         ("Super, émoji pouce levé.", "Super 👍"),
         ("C'est en prod, émoji fusée, merci à tous.", "C'est en prod 🚀, merci à tous."),
+        // Dictated punctuation and layout replace their words.
+        ("Pour demain deux points à la ligne liste à puces le pain le lait.", "Pour demain :\n- Le pain\n- Le lait"),
+        ("Titre principal compte rendu à la ligne.", "# Compte rendu"),
+        ("Est-ce que tu viens point d'interrogation", "Est-ce que tu viens ?"),
         // A self-correction takes out most of a short dictation.
         ("Mardi, pardon, mercredi.", "Mercredi."),
         ("Lundi, euh, non, pardon, mardi.", "Mardi."),

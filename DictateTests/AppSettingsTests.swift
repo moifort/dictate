@@ -31,6 +31,16 @@ struct AppSettingsTests {
         #expect(AppSettings(defaults: defaults).simplifyDictation)
     }
 
+    @Test func dictatedFormattingIsOnByDefaultAndPersistsWhenTurnedOff() {
+        let suite = "AppSettingsTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.dictatedFormatting)
+        settings.dictatedFormatting = false
+        #expect(!AppSettings(defaults: defaults).dictatedFormatting)
+    }
+
     @Test func dictatedEmojisAreOnByDefaultAndPersistWhenTurnedOff() {
         let suite = "AppSettingsTests-\(UUID().uuidString)"
         let settings = AppSettings(defaults: UserDefaults(suiteName: suite)!)

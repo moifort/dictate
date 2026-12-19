@@ -33,6 +33,12 @@ ready-to-send text.
 - **Follows your self-corrections.** Say the wrong word, then "pardon" (or
   "sorry", "no", "I mean") and the right one: only the correction is written.
   "Tuesday, sorry, Wednesday" becomes "Wednesday". A real "sorry" stays.
+- **Formatting by voice.** Say "colon", "new line", "bullet list", "in bold",
+  "heading" or "in parentheses" (in French: « deux points », « à la ligne »,
+  « liste à puces », « en gras », « titre principal », « entre parenthèses »)
+  and the reviewer writes the punctuation, the line breaks and the Markdown.
+  Used in a sentence ("the bug is on line 12"), these words stay as words.
+  Turn it off in Settings → Review.
 - **Emojis by voice.** Say "emoji rocket" or "smiley crying with laughter" and
   🚀 or 😂 lands in the text. Just mentioning one ("send me a smiley") stays
   words. Turn it off in Settings → Review.

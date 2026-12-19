@@ -62,6 +62,12 @@ final class AppSettings {
         didSet { defaults.set(simplifyDictation, forKey: Keys.simplifyDictation) }
     }
 
+    /// Apply punctuation and layout said aloud ("deux points", "à la ligne",
+    /// "liste à puces", "en gras"). On by default.
+    var dictatedFormatting: Bool {
+        didSet { defaults.set(dictatedFormatting, forKey: Keys.dictatedFormatting) }
+    }
+
     /// Turn "émoji fusée" into 🚀. On by default.
     var dictatedEmojis: Bool {
         didSet { defaults.set(dictatedEmojis, forKey: Keys.dictatedEmojis) }
@@ -341,6 +347,7 @@ final class AppSettings {
         shareFieldContext = defaults.object(forKey: Keys.shareFieldContext) as? Bool ?? true
         simplifyDictation = defaults.object(forKey: Keys.simplifyDictation) as? Bool ?? true
         dictatedEmojis = defaults.object(forKey: Keys.dictatedEmojis) as? Bool ?? true
+        dictatedFormatting = defaults.object(forKey: Keys.dictatedFormatting) as? Bool ?? true
         autoSendEnabled = defaults.object(forKey: Keys.autoSendEnabled) as? Bool ?? true
         autoSendBundleIDs = defaults.stringArray(forKey: Keys.autoSendBundleIDs) ?? AutoSend.defaultBundleIDs
         autoUpdate = defaults.object(forKey: Keys.autoUpdate) as? Bool ?? true
@@ -378,6 +385,7 @@ final class AppSettings {
         static let shareFieldContext = "shareFieldContext"
         static let simplifyDictation = "simplifyDictation"
         static let dictatedEmojis = "dictatedEmojis"
+        static let dictatedFormatting = "dictatedFormatting"
         /// Named when only Claude could be picked: kept, so "off" stays off.
         static let autoSendEnabled = "autoSendInClaude"
         static let autoSendBundleIDs = "autoSendBundleIDs"

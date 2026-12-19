@@ -31,7 +31,10 @@ nonisolated enum ReviewGuard {
         // would count as deleted: they are forgiven, the trigger included.
         let emojiCount = DictatedEmoji.count(in: reply)
         let emojis = emojiCount > 0 && DictatedEmoji.isRequested(in: transcript) ? emojiCount : 0
-        if replyWords.isEmpty { return !transcriptWords.isEmpty && emojis == 0 }
+        // "Deux points", "à la ligne", "en gras" become a sign, a line break
+        // or Markdown: their words are forgiven too.
+        let commandWords = DictatedFormatting.forgivenWords(transcript: transcript, reply: reply)
+        if replyWords.isEmpty { return !transcriptWords.isEmpty && emojis == 0 && commandWords < transcriptWords.count }
         // A cleanup removes words and adds none: a reply twice as long, and
         // more, carries something nobody dictated.
         if replyWords.count > transcriptWords.count * 2 + 4 { return true }
@@ -39,9 +42,9 @@ nonisolated enum ReviewGuard {
         // A reply made only of dictated words, in their order, says nothing
         // nobody dictated: a few dropped words are a self-correction.
         let dropped = transcriptWords.count - replyWords.count
-        if 0...forgivenDroppedWords ~= dropped, onlyDropsWords(replyWords, from: transcriptWords) { return false }
+        if 0...(forgivenDroppedWords + commandWords) ~= dropped, onlyDropsWords(replyWords, from: transcriptWords) { return false }
         let rawErrors = SequenceAlignment.editDistance(transcriptWords, replyWords)
-        let errors = max(0, rawErrors - emojis * wordsPerEmoji)
+        let errors = max(0, rawErrors - emojis * wordsPerEmoji - commandWords)
         return Double(errors) / Double(transcriptWords.count) > maximumWordErrorRate
     }
 

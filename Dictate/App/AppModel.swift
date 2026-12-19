@@ -71,7 +71,8 @@ final class AppModel {
         let systemPrompt = {
             PromptBuilder.systemPrompt(
                 vocabulary: settings.vocabulary, language: settings.language,
-                emojis: settings.dictatedEmojis, simplify: settings.simplifyDictation
+                emojis: settings.dictatedEmojis, formatting: settings.dictatedFormatting,
+                simplify: settings.simplifyDictation
             )
         }
         let network = network
@@ -275,6 +276,7 @@ final class AppModel {
             "reviewer": settings.reviewer.rawValue,
             "vocabulary_boosting": settings.boostedVocabulary.isEmpty ? "off" : "on",
             "dictated_emojis": settings.dictatedEmojis ? "on" : "off",
+            "dictated_formatting": settings.dictatedFormatting ? "on" : "off",
             "claude_cli": claudeCLI.reportTag,
             "claude_access": settings.claudeAccess.rawValue,
             "codex_cli": codexCLI.reportTag,
