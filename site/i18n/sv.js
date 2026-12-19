@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Säg ”smiley tummen upp” så skriver Dictate 👍. Alla Apples emojier, med rösten.",
     "fix.title": "Sa du fel? Rätta dig bara",
     "fix.text": "Blev det fel ord? Säg ”förlåt” eller ”nej” och sedan det rätta: Dictate skriver bara rättelsen. ”Tisdag, förlåt, onsdag” blir ”onsdag”. Ett riktigt ”förlåt” står kvar i texten.",
+    "format.title": "Formatering med rösten",
+    "format.text": "Säg ”kolon”, ”ny rad”, ”punktlista”, ”i fetstil” eller ”inom parentes”: Dictate sätter skiljetecken, radbrytningar och Markdown. Mitt i en mening förblir orden text.",
     "meet.app": "Inspelat samtal",
     "meet.me": "Jag",
     "meet.line1": "Släpper vi versionen på torsdag?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Version {v}",
     "emojiWords": "smiley tummen upp",
     "fixWords": ["Vi ses ", "på tisdag, förlåt, ", "på onsdag klockan 10"],
+    "formatWords": "Handla kolon ny rad punktlista bröd mjölk ägg",
+    "formatLines": ["Handla:", "- Bröd", "- Mjölk", "- Ägg"],
     "scenarios": [
       {
         "to": "Arthur G.",

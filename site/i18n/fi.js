@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Sano ”hymiö peukku ylös”, ja Dictate kirjoittaa 👍. Kaikki Applen emojit, äänellä.",
     "fix.title": "Sanoitko väärin? Korjaa vain",
     "fix.text": "Tuliko väärä sana? Sano ”anteeksi” tai ”ei” ja sitten oikea: Dictate kirjoittaa vain korjauksen. ”Tiistaina, anteeksi, keskiviikkona” on lopulta ”keskiviikkona”. Oikea ”anteeksi” jää tekstiin.",
+    "format.title": "Muotoilu äänellä",
+    "format.text": "Sano ”kaksoispiste”, ”uusi rivi”, ”luettelomerkit”, ”lihavoitu” tai ”sulkeissa”: Dictate lisää välimerkit, rivinvaihdot ja Markdownin. Lauseen keskellä sanat jäävät tekstiksi.",
     "meet.app": "Tallennettu puhelu",
     "meet.me": "Minä",
     "meet.line1": "Julkaistaanko versio torstaina?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Versio {v}",
     "emojiWords": "hymiö peukku ylös",
     "fixWords": ["Nähdään ", "tiistaina, anteeksi, ", "keskiviikkona kello 10"],
+    "formatWords": "Ostokset kaksoispiste uusi rivi luettelomerkit leipä maito munat",
+    "formatLines": ["Ostokset:", "- Leipä", "- Maito", "- Munat"],
     "scenarios": [
       {
         "to": "Arthur G.",

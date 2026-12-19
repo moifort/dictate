@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Öelge „naerunägu pöial püsti“ ja Dictate kirjutab 👍. Kõik Apple’i emojid, häälega.",
     "fix.title": "Ütlesite valesti? Lihtsalt parandage",
     "fix.text": "Ütlesite vale sõna? Öelge „vabandust“ või „ei“ ja seejärel õige: Dictate kirjutab ainult paranduse. „Teisipäeval, vabandust, kolmapäeval“ asemel jääb „kolmapäeval“. Päris „vabandust“ jääb teksti alles.",
+    "format.title": "Vormindus häälega",
+    "format.text": "Öelge „koolon“, „uus rida“, „täpploend“, „paksus kirjas“ või „sulgudes“: Dictate lisab kirjavahemärgid, reavahetused ja Markdowni. Lause sees jäävad need sõnad tekstiks.",
     "meet.app": "Salvestatud kõne",
     "meet.me": "Mina",
     "meet.line1": "Kas anname versiooni neljapäeval välja?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Versioon {v}",
     "emojiWords": "naerunägu pöial püsti",
     "fixWords": ["Näeme ", "teisipäeval, vabandust, ", "kolmapäeval kell 10"],
+    "formatWords": "Ostud koolon uus rida täpploend leib piim munad",
+    "formatLines": ["Ostud:", "- Leib", "- Piim", "- Munad"],
     "scenarios": [
       {
         "to": "Arthur G.",

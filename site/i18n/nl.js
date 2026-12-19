@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Zeg ‘smiley duim omhoog’ en Dictate schrijft 👍. Elke Apple-emoji, met je stem.",
     "fix.title": "Verspreek je je? Verbeter jezelf gewoon",
     "fix.text": "Verkeerde woord gezegd? Zeg ‘sorry’ of ‘nee’ en dan het juiste: Dictate schrijft alleen de correctie. ‘Dinsdag, sorry, woensdag’ wordt ‘woensdag’. Een echte ‘sorry’ blijft gewoon staan.",
+    "format.title": "Opmaak met je stem",
+    "format.text": "Zeg ‘dubbele punt’, ‘nieuwe regel’, ‘opsommingslijst’, ‘vet’ of ‘tussen haakjes’: Dictate zet de leestekens, regeleinden en Markdown. Midden in een zin blijven deze woorden gewoon tekst.",
     "meet.app": "Opgenomen gesprek",
     "meet.me": "Ik",
     "meet.line1": "Leveren we de versie donderdag op?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Versie {v}",
     "emojiWords": "smiley duim omhoog",
     "fixWords": ["We zien elkaar ", "dinsdag, sorry, ", "woensdag om 10 uur"],
+    "formatWords": "Boodschappen dubbele punt nieuwe regel opsommingslijst brood melk eieren",
+    "formatLines": ["Boodschappen:", "- Brood", "- Melk", "- Eieren"],
     "scenarios": [
       {
         "to": "Arthur G.",

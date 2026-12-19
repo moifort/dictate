@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Povedzte „smajlík palec hore“ a Dictate napíše 👍. Všetky emoji od Applu, hlasom.",
     "fix.title": "Preriekli ste sa? Stačí sa opraviť",
     "fix.text": "Povedali ste nesprávne slovo? Povedzte „pardon“ alebo „nie“ a potom to správne: Dictate napíše len opravu. Z „v utorok, pardon, v stredu“ zostane „v stredu“. Skutočné „pardon“ v texte zostane.",
+    "format.title": "Formátovanie hlasom",
+    "format.text": "Povedzte „dvojbodka“, „nový riadok“, „odrážky“, „tučným“ alebo „v zátvorke“: Dictate doplní interpunkciu, zalomenie riadkov a Markdown. Uprostred vety tieto slová zostanú textom.",
     "meet.app": "Nahraný hovor",
     "meet.me": "Ja",
     "meet.line1": "Vydáme verziu vo štvrtok?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Verzia {v}",
     "emojiWords": "smajlík palec hore",
     "fixWords": ["Uvidíme sa ", "v utorok, pardon, ", "v stredu o 10"],
+    "formatWords": "Nákup dvojbodka nový riadok odrážky chlieb mlieko vajcia",
+    "formatLines": ["Nákup:", "- Chlieb", "- Mlieko", "- Vajcia"],
     "scenarios": [
       {
         "to": "Arthur G.",

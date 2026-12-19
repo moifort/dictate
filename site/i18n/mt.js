@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Għid “smiley saba’ ’l fuq” u Dictate jikteb 👍. L-emojis kollha ta’ Apple, bil-vuċi.",
     "fix.title": "Żbaljajt? Ikkoreġi ruħek biss",
     "fix.text": "Għidt il-kelma l-ħażina? Għid “skużani” jew “le”, imbagħad it-tajba: Dictate jikteb biss il-korrezzjoni. “It-Tlieta, skużani, l-Erbgħa” ssir “l-Erbgħa”. “Skużani” vera tibqa’ fit-test.",
+    "format.title": "Il-formattjar bil-vuċi",
+    "format.text": "Għid “żewġ punti”, “linja ġdida”, “lista b'punti”, “b'tipa grassa” jew “bejn parentesi”: Dictate idaħħal il-punteġġjatura, il-linji l-ġodda u l-Markdown. F'nofs sentenza, dawn il-kliem jibqgħu test.",
     "meet.app": "Telefonata rreġistrata",
     "meet.me": "Jien",
     "meet.line1": "Noħorġu l-verżjoni l-Ħamis?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Verżjoni {v}",
     "emojiWords": "smiley saba’ ’l fuq",
     "fixWords": ["Narak ", "it-Tlieta, skużani, ", "l-Erbgħa fl-10"],
+    "formatWords": "Xiri żewġ punti linja ġdida lista b'punti ħobż ħalib bajd",
+    "formatLines": ["Xiri:", "- Ħobż", "- Ħalib", "- Bajd"],
     "scenarios": [
       {
         "to": "Arthur G.",

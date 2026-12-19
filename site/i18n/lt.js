@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Pasakykite „šypsenėlė nykštys aukštyn“, ir „Dictate“ parašys 👍. Visi „Apple“ jaustukai – balsu.",
     "fix.title": "Suklydote? Tiesiog pasitaisykite",
     "fix.text": "Pasakėte ne tą žodį? Pasakykite „atsiprašau“ arba „ne“, o tada tinkamą: „Dictate“ parašys tik pataisymą. Iš „antradienį, atsiprašau, trečiadienį“ liks „trečiadienį“. Tikras „atsiprašau“ lieka tekste.",
+    "format.title": "Formatavimas balsu",
+    "format.text": "Sakykite „dvitaškis“, „nauja eilutė“, „sąrašas su ženkleliais“, „paryškintai“ arba „skliausteliuose“: Dictate sudės skyrybą, eilučių lūžius ir Markdown. Sakinio viduryje šie žodžiai lieka tekstu.",
     "meet.app": "Įrašytas skambutis",
     "meet.me": "Aš",
     "meet.line1": "Ar išleidžiame versiją ketvirtadienį?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Versija {v}",
     "emojiWords": "šypsenėlė nykštys aukštyn",
     "fixWords": ["Susitinkame ", "antradienį, atsiprašau, ", "trečiadienį 10 val."],
+    "formatWords": "Pirkiniai dvitaškis nauja eilutė sąrašas su ženkleliais duona pienas kiaušiniai",
+    "formatLines": ["Pirkiniai:", "- Duona", "- Pienas", "- Kiaušiniai"],
     "scenarios": [
       {
         "to": "Arthur G.",

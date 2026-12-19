@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Sag „Smiley Daumen hoch“, und Dictate schreibt 👍. Alle Apple-Emojis, per Stimme.",
     "fix.title": "Versprochen? Einfach korrigieren",
     "fix.text": "Falsches Wort erwischt? Sag „Entschuldigung“ oder „nein“ und dann das richtige: Dictate schreibt nur die Korrektur. Aus „Dienstag, Entschuldigung, Mittwoch“ wird „Mittwoch“. Eine echte „Entschuldigung“ bleibt im Text stehen.",
+    "format.title": "Formatierung per Stimme",
+    "format.text": "Sag „Doppelpunkt“, „neue Zeile“, „Aufzählung“, „fett“ oder „in Klammern“: Dictate setzt Satzzeichen, Zeilenumbrüche und Markdown. Mitten im Satz bleiben diese Wörter Text.",
     "meet.app": "Aufgezeichneter Anruf",
     "meet.me": "Ich",
     "meet.line1": "Liefern wir die Version am Donnerstag aus?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Version {v}",
     "emojiWords": "Smiley Daumen hoch",
     "fixWords": ["Wir sehen uns ", "Dienstag, Entschuldigung, ", "Mittwoch um 10"],
+    "formatWords": "Einkauf Doppelpunkt neue Zeile Aufzählung Brot Milch Eier",
+    "formatLines": ["Einkauf:", "- Brot", "- Milch", "- Eier"],
     "scenarios": [
       {
         "to": "Arthur G.",

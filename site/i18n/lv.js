@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Sakiet “smaidiņš īkšķis uz augšu”, un Dictate uzraksta 👍. Visas Apple emocijzīmes, ar balsi.",
     "fix.title": "Pārteicāties? Vienkārši izlabojiet",
     "fix.text": "Pateicāt nepareizo vārdu? Sakiet “atvainojiet” vai “nē” un pēc tam pareizo: Dictate uzraksta tikai labojumu. No “otrdien, atvainojiet, trešdien” paliek “trešdien”. Īsts “atvainojiet” paliek tekstā.",
+    "format.title": "Formatējums ar balsi",
+    "format.text": "Sakiet “kols”, “jauna rinda”, “aizzīmju saraksts”, “treknrakstā” vai “iekavās”: Dictate ieliek pieturzīmes, rindiņu pārtraukumus un Markdown. Teikuma vidū šie vārdi paliek teksts.",
     "meet.app": "Ierakstīts zvans",
     "meet.me": "Es",
     "meet.line1": "Vai versiju izlaižam ceturtdien?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Versija {v}",
     "emojiWords": "smaidiņš īkšķis uz augšu",
     "fixWords": ["Tiekamies ", "otrdien, atvainojiet, ", "trešdien pulksten 10"],
+    "formatWords": "Iepirkumi kols jauna rinda aizzīmju saraksts maize piens olas",
+    "formatLines": ["Iepirkumi:", "- Maize", "- Piens", "- Olas"],
     "scenarios": [
       {
         "to": "Arthur G.",

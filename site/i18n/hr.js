@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Recite „smajlić palac gore” i Dictate napiše 👍. Svi Appleovi emojiji, glasom.",
     "fix.title": "Zabunili ste se? Samo se ispravite",
     "fix.text": "Rekli ste krivu riječ? Recite „oprostite” ili „ne”, a zatim pravu: Dictate napiše samo ispravak. Od „u utorak, oprostite, u srijedu” ostaje „u srijedu”. Pravo „oprostite” ostaje u tekstu.",
+    "format.title": "Oblikovanje glasom",
+    "format.text": "Recite „dvotočka“, „novi red“, „grafičke oznake“, „podebljano“ ili „u zagradi“: Dictate dodaje interpunkciju, prijelome redaka i Markdown. Usred rečenice te riječi ostaju tekst.",
     "meet.app": "Snimljeni poziv",
     "meet.me": "Ja",
     "meet.line1": "Izdajemo li verziju u četvrtak?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Verzija {v}",
     "emojiWords": "smajlić palac gore",
     "fixWords": ["Vidimo se ", "u utorak, oprostite, ", "u srijedu u 10"],
+    "formatWords": "Kupovina dvotočka novi red grafičke oznake kruh mlijeko jaja",
+    "formatLines": ["Kupovina:", "- Kruh", "- Mlijeko", "- Jaja"],
     "scenarios": [
       {
         "to": "Arthur G.",

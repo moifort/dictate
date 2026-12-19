@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Spuneți „smiley degetul mare în sus” și Dictate scrie 👍. Toate emojiurile Apple, cu vocea.",
     "fix.title": "V-ați încurcat? Corectați-vă pur și simplu",
     "fix.text": "Ați spus cuvântul greșit? Spuneți „scuze” sau „nu”, apoi pe cel corect: Dictate scrie doar corectura. „Marți, scuze, miercuri” devine „miercuri”. Un „scuze” adevărat rămâne în text.",
+    "format.title": "Formatarea, cu vocea",
+    "format.text": "Spuneți „două puncte”, „rând nou”, „listă cu marcatori”, „îngroșat” sau „în paranteză”: Dictate pune punctuația, rândurile noi și Markdown. În mijlocul unei fraze, aceste cuvinte rămân text.",
     "meet.app": "Apel înregistrat",
     "meet.me": "Eu",
     "meet.line1": "Lansăm versiunea joi?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Versiunea {v}",
     "emojiWords": "smiley degetul mare în sus",
     "fixWords": ["Ne vedem ", "marți, scuze, ", "miercuri la 10"],
+    "formatWords": "Cumpărături două puncte rând nou listă cu marcatori pâine lapte ouă",
+    "formatLines": ["Cumpărături:", "- Pâine", "- Lapte", "- Ouă"],
     "scenarios": [
       {
         "to": "Arthur G.",

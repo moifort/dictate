@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Say “smiley thumbs up” and Dictate writes 👍. Every Apple emoji, by voice.",
     "fix.title": "Misspoke? Just correct yourself",
     "fix.text": "Said the wrong word? Say “sorry” or “no”, then the right one: Dictate writes only the correction. “Tuesday, sorry, Wednesday” becomes “Wednesday”. A real “sorry” stays in the text.",
+    "format.title": "Formatting by voice",
+    "format.text": "Say “colon”, “new line”, “bullet list”, “in bold” or “in parentheses”: Dictate adds the punctuation, the line breaks and the Markdown. Used in a sentence, these words stay as words.",
     "meet.app": "Recorded call",
     "meet.me": "Me",
     "meet.line1": "Do we ship the release on Thursday?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Version {v}",
     "emojiWords": "smiley thumbs up",
     "fixWords": ["See you ", "Tuesday, sorry, ", "Wednesday at 10"],
+    "formatWords": "Shopping colon new line bullet list bread milk eggs",
+    "formatLines": ["Shopping:", "- Bread", "- Milk", "- Eggs"],
     "scenarios": [
       {
         "to": "Arthur G.",

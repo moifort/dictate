@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Recite »smeško palec gor« in Dictate napiše 👍. Vsi Applovi emojiji, z glasom.",
     "fix.title": "Ste se zmotili? Preprosto se popravite",
     "fix.text": "Ste rekli napačno besedo? Recite »oprostite« ali »ne« in nato pravo: Dictate napiše samo popravek. Iz »v torek, oprostite, v sredo« ostane »v sredo«. Pravi »oprostite« ostane v besedilu.",
+    "format.title": "Oblikovanje z glasom",
+    "format.text": "Recite »dvopičje«, »nova vrstica«, »seznam z oznakami«, »krepko« ali »v oklepaju«: Dictate doda ločila, prelome vrstic in Markdown. Sredi stavka te besede ostanejo besedilo.",
     "meet.app": "Posneti klic",
     "meet.me": "Jaz",
     "meet.line1": "Ali izdamo različico v četrtek?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Različica {v}",
     "emojiWords": "smeško palec gor",
     "fixWords": ["Vidimo se ", "v torek, oprostite, ", "v sredo ob 10"],
+    "formatWords": "Nakup dvopičje nova vrstica seznam z oznakami kruh mleko jajca",
+    "formatLines": ["Nakup:", "- Kruh", "- Mleko", "- Jajca"],
     "scenarios": [
       {
         "to": "Arthur G.",

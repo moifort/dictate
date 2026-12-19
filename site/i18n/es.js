@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Di «smiley pulgar arriba» y Dictate escribe 👍. Todos los emojis de Apple, con la voz.",
     "fix.title": "¿Te equivocas? Corrígete y listo",
     "fix.text": "¿Has dicho la palabra equivocada? Di «perdón» o «no» y luego la correcta: Dictate solo escribe la corrección. «Martes, perdón, miércoles» se queda en «miércoles». Un «perdón» de verdad sigue escrito.",
+    "format.title": "El formato, con la voz",
+    "format.text": "Di «dos puntos», «nueva línea», «lista con viñetas», «en negrita» o «entre paréntesis»: Dictate pone la puntuación, los saltos de línea y el Markdown. Dentro de una frase, estas palabras se quedan escritas.",
     "meet.app": "Llamada grabada",
     "meet.me": "Yo",
     "meet.line1": "¿Entregamos la versión el jueves?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Versión {v}",
     "emojiWords": "smiley pulgar arriba",
     "fixWords": ["Nos vemos el ", "martes, perdón, ", "miércoles a las 10"],
+    "formatWords": "Compras dos puntos nueva línea lista con viñetas pan leche huevos",
+    "formatLines": ["Compras:", "- Pan", "- Leche", "- Huevos"],
     "scenarios": [
       {
         "to": "Arthur G.",

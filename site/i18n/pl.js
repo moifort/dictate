@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Powiedz „buźka kciuk w górę”, a Dictate napisze 👍. Wszystkie emoji Apple, głosem.",
     "fix.title": "Pomyłka? Po prostu się popraw",
     "fix.text": "Padło nie to słowo? Powiedz „przepraszam” albo „nie”, a potem właściwe: Dictate zapisze tylko poprawkę. „We wtorek, przepraszam, w środę” zmieni się w „w środę”. Prawdziwe „przepraszam” zostaje w tekście.",
+    "format.title": "Formatowanie głosem",
+    "format.text": "Powiedz „dwukropek”, „nowa linia”, „lista punktowana”, „pogrubienie” lub „w nawiasie”: Dictate wstawi interpunkcję, podziały wierszy i Markdown. W środku zdania te słowa zostają tekstem.",
     "meet.app": "Nagrana rozmowa",
     "meet.me": "Ja",
     "meet.line1": "Wydajemy wersję w czwartek?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Wersja {v}",
     "emojiWords": "buźka kciuk w górę",
     "fixWords": ["Widzimy się ", "we wtorek, przepraszam, ", "w środę o 10"],
+    "formatWords": "Zakupy dwukropek nowa linia lista punktowana chleb mleko jajka",
+    "formatLines": ["Zakupy:", "- Chleb", "- Mleko", "- Jajka"],
     "scenarios": [
       {
         "to": "Arthur G.",

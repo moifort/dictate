@@ -682,6 +682,37 @@
     })();
   }
 
+  // The formatting card: the words are typed as they are said, commands
+  // included, then make way for the lines they lay out.
+  const formatTyped = document.querySelector("[data-format-typed]");
+  const formatResult = document.querySelector("[data-format-result]");
+  if (formatTyped && formatResult) {
+    const formatSpoken = document.querySelector("[data-format-spoken]");
+    const words = demoTexts ? demoTexts.formatWords : "Courses deux points à la ligne liste à puces pain lait œufs";
+    const lines = demoTexts ? demoTexts.formatLines : ["Courses :", "- Pain", "- Lait", "- Œufs"];
+    (async () => {
+      for (;;) {
+        formatResult.replaceChildren();
+        formatSpoken.hidden = false;
+        for (let i = 1; i <= words.length; i++) {
+          formatTyped.textContent = words.slice(0, i);
+          await sleep(reducedMotion ? 5 : 45);
+        }
+        await sleep(700);
+        formatSpoken.hidden = true;
+        formatTyped.textContent = "";
+        for (const line of lines) {
+          const row = document.createElement("span");
+          row.className = "format-line";
+          row.textContent = line;
+          formatResult.append(row);
+          await sleep(reducedMotion ? 5 : 220);
+        }
+        await sleep(3000);
+      }
+    })();
+  }
+
   // The self-correction card: the sentence is typed as it was said, slip and
   // "pardon" included, then the slip is struck out and only the fix is left.
   const fixWrong = document.querySelector("[data-fix-wrong]");

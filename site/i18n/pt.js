@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Diga “smiley polegar para cima” e o Dictate escreve 👍. Todos os emojis da Apple, por voz.",
     "fix.title": "Errou? É só se corrigir",
     "fix.text": "Disse a palavra errada? Diga “desculpe” ou “não” e depois a certa: o Dictate escreve só a correção. “Terça, desculpe, quarta” vira “quarta”. Um “desculpe” de verdade continua no texto.",
+    "format.title": "A formatação, por voz",
+    "format.text": "Diga «dois pontos», «nova linha», «lista com marcadores», «em negrito» ou «entre parênteses»: o Dictate põe a pontuação, as quebras de linha e o Markdown. Numa frase, estas palavras ficam escritas.",
     "meet.app": "Chamada gravada",
     "meet.me": "Eu",
     "meet.line1": "Entregamos a versão na quinta?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Versão {v}",
     "emojiWords": "smiley polegar para cima",
     "fixWords": ["A gente se vê ", "terça, desculpe, ", "quarta às 10"],
+    "formatWords": "Compras dois pontos nova linha lista com marcadores pão leite ovos",
+    "formatLines": ["Compras:", "- Pão", "- Leite", "- Ovos"],
     "scenarios": [
       {
         "to": "Arthur G.",

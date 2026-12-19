@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Sig “smiley tommel op”, og Dictate skriver 👍. Alle Apples emojis, med stemmen.",
     "fix.title": "Sagde du forkert? Ret dig selv",
     "fix.text": "Fik du sagt det forkerte ord? Sig “undskyld” eller “nej” og så det rigtige: Dictate skriver kun rettelsen. “Tirsdag, undskyld, onsdag” bliver til “onsdag”. Et ægte “undskyld” bliver stående i teksten.",
+    "format.title": "Formatering med stemmen",
+    "format.text": "Sig “kolon”, “ny linje”, “punktopstilling”, “fed” eller “i parentes”: Dictate sætter tegnsætning, linjeskift og Markdown. Midt i en sætning forbliver ordene tekst.",
     "meet.app": "Optaget opkald",
     "meet.me": "Mig",
     "meet.line1": "Udgiver vi versionen på torsdag?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "Version {v}",
     "emojiWords": "smiley tommel op",
     "fixWords": ["Vi ses ", "tirsdag, undskyld, ", "onsdag klokken 10"],
+    "formatWords": "Indkøb kolon ny linje punktopstilling brød mælk æg",
+    "formatLines": ["Indkøb:", "- Brød", "- Mælk", "- Æg"],
     "scenarios": [
       {
         "to": "Arthur G.",

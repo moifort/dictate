@@ -86,6 +86,8 @@ window.DICTATE_I18N = {
     "emoji.text": "Mondja: „szmájli hüvelykujj fel”, és a Dictate ezt írja: 👍. Az Apple összes emojija, hanggal.",
     "fix.title": "Tévesztett? Csak javítsa ki magát",
     "fix.text": "Rossz szót mondott? Mondja: „bocsánat” vagy „nem”, majd a helyeset: a Dictate csak a javítást írja le. A „kedden, bocsánat, szerdán” helyett csak „szerdán” marad. A valódi „bocsánat” a szövegben marad.",
+    "format.title": "Formázás hanggal",
+    "format.text": "Mondja: „kettőspont”, „új sor”, „felsorolás”, „félkövér” vagy „zárójelben”: a Dictate beteszi az írásjeleket, a sortöréseket és a Markdownt. Mondat közben ezek a szavak szövegként maradnak.",
     "meet.app": "Rögzített hívás",
     "meet.me": "Én",
     "meet.line1": "Csütörtökön kiadjuk a verziót?",
@@ -140,6 +142,8 @@ window.DICTATE_I18N = {
     "version": "{v} verzió",
     "emojiWords": "szmájli hüvelykujj fel",
     "fixWords": ["Találkozunk ", "kedden, bocsánat, ", "szerdán 10-kor"],
+    "formatWords": "Bevásárlás kettőspont új sor felsorolás kenyér tej tojás",
+    "formatLines": ["Bevásárlás:", "- Kenyér", "- Tej", "- Tojás"],
     "scenarios": [
       {
         "to": "Arthur G.",
