@@ -1,0 +1,13 @@
+name: Renovate
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 20 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  lookup:
+    uses: moifort/polyforms-stack/.github/workflows/renovate.yml@aab2f6be2483fb59df660f1e3835b24c5ca6cca8

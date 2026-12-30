@@ -1,0 +1,8 @@
+{
+  "stacks": ["macos"],
+  "ops": {
+    "enabled": true,
+    "profile": "maintenance",
+    "overrides": { "ci-audit": { "enabled": false } }
+  }
+}

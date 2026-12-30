@@ -1,0 +1,13 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "pinDigests": false,
+  "labels": ["dependencies"],
+  "packageRules": [
+    {
+      "description": "FluidAudio has its own weekly watch, on a Mac that can test it with the real Parakeet model",
+      "matchPackageNames": ["/FluidAudio/i"],
+      "enabled": false
+    }
+  ]
+}

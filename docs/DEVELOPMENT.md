@@ -124,6 +124,13 @@ left as a run artifact:
 | `ASC_KEY_P8` | Content of that key's `.p8` file |
 | `SENTRY_AUTH_TOKEN` | Sentry token with `project:releases` and `project:write`, to upload the dSYMs |
 
+## Scheduled tasks
+
+`stack.config.json` registers the project with the private supervisor, which runs its tasks on a
+server without Xcode: Sentry errors, code audit, CI repair, dependencies, performance and security.
+Their facts are in [docs/ops](ops). They work through pull requests and never release.
+[renovate.yml](../.github/workflows/renovate.yml) only lists the available versions, every night.
+
 ## Identifiers and data
 
 Dictate ships as `com.thibautmottet.dictate` (Developer ID) and
