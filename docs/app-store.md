@@ -58,10 +58,11 @@ Secrets to add to the repository (`gh secret set NAME < file`):
 base64 -i distribution.p12 | gh secret set MAS_DIST_CERT_P12
 ```
 
-Submitting the uploaded build for review is not automated yet: pick the
-build in the version page and press "Add for Review". Automating it means a
-fastlane `deliver` lane (as in the book project) with `submit_for_review` and
-`automatic_release`, so each tag would reach the store with no human check.
+With the repository variable `APP_STORE_UPLOAD` set to `true`, the same job then sends the listing
+(`scripts/app-store/listing.rb`) and submits the build for review (`scripts/app-store/submit.rb`): it goes on sale
+as soon as Apple accepts it. `scripts/app-store/ready.rb` keeps a release on GitHub alone when a version is
+already with Apple, or when the `whats_new` of `scripts/app-store/listing.yml` is still the one on sale. To
+send a release to the App Store, rewrite `whats_new` in every locale before the tag.
 
 ## App Store Connect
 
@@ -93,9 +94,9 @@ Left to do by hand, once (no public API):
    > the text is placed on the clipboard, and the user pastes it with
    > Command-V. It requests the microphone only, no longer Accessibility or
    > Input Monitoring.
-5. **Push a tag**: the release uploads the build, then
-   `scripts/app-store/submit.rb <version> <build>` attaches it and submits it
-   for review, released automatically on approval.
+5. **Push a tag**: the release uploads the build and submits it (above). By hand,
+   `scripts/app-store/submit.rb <version> <build>` attaches a build already
+   uploaded and submits it for review, released automatically on approval.
 
 Once the app is live, add the App Store badge next to the download button on
 the site and in the README.

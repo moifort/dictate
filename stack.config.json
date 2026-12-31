@@ -1,5 +1,6 @@
 {
   "stacks": ["macos"],
+  "placeholders": { "APP_STORE_ID": "6823997461" },
   "ops": {
     "enabled": true,
     "profile": "maintenance",

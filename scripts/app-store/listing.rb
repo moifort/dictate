@@ -27,8 +27,8 @@ end
 
 app = ASC.get("/v1/apps?filter[bundleId]=#{BUNDLE_ID}")["data"].first or abort("No app for #{BUNDLE_ID} in App Store Connect")
 app_id = app["id"]
-info = ASC.get("/v1/apps/#{app_id}/appInfos")["data"].find { |i| i["attributes"]["state"] != "READY_FOR_DISTRIBUTION" }
-versions = ASC.get("/v1/apps/#{app_id}/appStoreVersions?filter[platform]=MAC_OS")["data"]
+info = ASC.get("/v1/apps/#{app_id}/appInfos")["data"].find { |i| !%w[READY_FOR_DISTRIBUTION REPLACED_WITH_NEW_INFO].include?(i["attributes"]["state"]) }
+versions = ASC.get("/v1/apps/#{app_id}/appStoreVersions?filter[platform]=MAC_OS&limit=200")["data"]
 version = versions.find { |v| %w[PREPARE_FOR_SUBMISSION DEVELOPER_REJECTED REJECTED METADATA_REJECTED].include?(v["attributes"]["appStoreState"]) }
 abort("No editable macOS version") unless info && version
 update = versions.any? { |v| v["attributes"]["appStoreState"] == "READY_FOR_SALE" }
