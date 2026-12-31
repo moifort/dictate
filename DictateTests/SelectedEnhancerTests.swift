@@ -179,6 +179,49 @@ struct SelectedEnhancerTests {
         #expect(AppleIntelligenceEnhancer.trimmed(DictationContext()).precedingText == nil)
     }
 
+    /// The on-device model's default filters may turn down what the user said.
+    @Test func aDeclinedDictationIsTriedAgain() async throws {
+        var attempts: [Bool] = []
+        let reply = try await AppleIntelligenceEnhancer.retryingRefusal(of: "je rappelle le client demain") { isRetry in
+            attempts.append(isRetry)
+            if !isRetry { throw AppleIntelligenceError.refused }
+            return "Je rappelle le client demain."
+        }
+        #expect(reply == "Je rappelle le client demain.")
+        #expect(attempts == [false, true])
+    }
+
+    @Test func aDictationDeclinedTwiceFails() async {
+        var attempts = 0
+        await #expect(throws: AppleIntelligenceError.refused) {
+            try await AppleIntelligenceEnhancer.retryingRefusal(of: "je rappelle le client demain") { _ in
+                attempts += 1
+                throw AppleIntelligenceError.refused
+            }
+        }
+        #expect(attempts == 2)
+    }
+
+    /// The second attempt may answer with an apology, which `ReviewGuard`
+    /// recognises from three dictated words on: shorter ones go in raw.
+    @Test func onlyADeclineTheGuardCanCheckIsTriedAgain() async {
+        var attempts = 0
+        await #expect(throws: AppleIntelligenceError.refused) {
+            try await AppleIntelligenceEnhancer.retryingRefusal(of: "Bien reçu.") { _ in
+                attempts += 1
+                throw AppleIntelligenceError.refused
+            }
+        }
+        await #expect(throws: AppleIntelligenceError.tooLong) {
+            try await AppleIntelligenceEnhancer.retryingRefusal(of: "je rappelle le client demain") { _ in
+                attempts += 1
+                throw AppleIntelligenceError.tooLong
+            }
+        }
+        #expect(attempts == 2)
+        #expect(ReviewGuard.diverges("Desculpe, não posso ajudar com isso.", from: "ligo ao cliente amanhã"))
+    }
+
     /// Apple Intelligence replies seen on 2026-11-03 for correct transcripts.
     @Test(arguments: [
         ("Comment te connectes-tu à Centrée ici ?", "/"),

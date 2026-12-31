@@ -78,7 +78,7 @@ final class AppleIntelligenceEnhancer: Enhancer {
     func prewarm() {
         isShutDown = false
         guard warm == nil, Self.status.isAvailable else { return }
-        let session = LanguageModelSession(instructions: systemPrompt())
+        let session = makeSession(.default)
         session.prewarm()
         warm = session
     }
@@ -98,7 +98,7 @@ final class AppleIntelligenceEnhancer: Enhancer {
         isShutDown = false
         let status = Self.status
         guard status.isAvailable else { throw AppleIntelligenceError.unavailable(status) }
-        let session = warm ?? LanguageModelSession(instructions: systemPrompt())
+        let session = warm ?? makeSession(.default)
         warm = nil
         defer {
             Task { @MainActor [weak self] in
@@ -106,6 +106,42 @@ final class AppleIntelligenceEnhancer: Enhancer {
                 self.prewarm()
             }
         }
+        return try await Self.retryingRefusal(of: transcription.text) { isRetry in
+            guard isRetry else {
+                return try await respondWithinWindow(session, guardrails: .default, to: context, transcription: transcription)
+            }
+            Log.dictation.notice("Apple Intelligence declined the text: asking again")
+            ErrorReporter.breadcrumb("Apple Intelligence declined the text, asked again", category: "enhancer")
+            let guardrails = SystemLanguageModel.Guardrails.permissiveContentTransformations
+            return try await respondWithinWindow(makeSession(guardrails), guardrails: guardrails, to: context, transcription: transcription)
+        }
+    }
+
+    /// Runs `attempt`, and once more when the model declined the text. The
+    /// default filters judge what a dictation talks about; the second attempt
+    /// uses the ones Apple gives to transform a text the user already wrote.
+    ///
+    /// With those a refusal comes back as the reply itself, which only
+    /// `ReviewGuard` can catch: a dictation too short for it to judge is not
+    /// tried again, or an apology would be pasted in its place.
+    static func retryingRefusal(of transcript: String, _ attempt: (_ isRetry: Bool) async throws -> String) async throws -> String {
+        do {
+            return try await attempt(false)
+        } catch AppleIntelligenceError.refused where WordErrorRate.words(in: transcript).count >= ReviewGuard.minimumJudgedWords {
+            try Task.checkCancellation()
+            return try await attempt(true)
+        }
+    }
+
+    private func makeSession(_ guardrails: SystemLanguageModel.Guardrails) -> LanguageModelSession {
+        LanguageModelSession(model: SystemLanguageModel(guardrails: guardrails), instructions: systemPrompt())
+    }
+
+    /// `guardrails` are those of `session`, for the one that replaces it.
+    private func respondWithinWindow(
+        _ session: LanguageModelSession, guardrails: SystemLanguageModel.Guardrails,
+        to context: DictationContext, transcription: Transcription
+    ) async throws -> String {
         do {
             return try await respond(session, to: Self.trimmed(context), transcription: transcription)
         } catch  where Self.exceedsContext(error) {
@@ -113,9 +149,8 @@ final class AppleIntelligenceEnhancer: Enhancer {
             var bare = context
             bare.precedingText = nil
             bare.followingText = nil
-            let retry = LanguageModelSession(instructions: systemPrompt())
             do {
-                return try await respond(retry, to: bare, transcription: transcription)
+                return try await respond(makeSession(guardrails), to: bare, transcription: transcription)
             } catch  where Self.exceedsContext(error) {
                 throw AppleIntelligenceError.tooLong
             }
