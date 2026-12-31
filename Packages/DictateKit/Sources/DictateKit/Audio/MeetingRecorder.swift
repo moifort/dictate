@@ -106,7 +106,8 @@ public final class MeetingRecorder {
         }
 
         func stop() -> MeetingRecording {
-            microphone.stop()
+            // The writer ignores what arrives once closed.
+            microphone.stopInBackground()
             system.stop()
             let end = Self.seconds(from: startHostTime, to: AudioGetCurrentHostTime())
             microphoneWriter.close(padTo: end)

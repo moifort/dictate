@@ -66,4 +66,15 @@ struct TapProcessorTests {
         for _ in 0..<5 { processor.consume(try buffer(0.1)) }
         #expect(processor.drain().count == 500)
     }
+
+    /// The device closes after the recording ended: its last buffers belong to nobody.
+    @Test func buffersAfterTheDrainAreIgnored() throws {
+        let (processor, block) = try makeProcessor()
+        for _ in 0..<5 { block(try buffer(0.1)) }
+        #expect(!processor.drain().isEmpty)
+
+        for _ in 0..<5 { block(try buffer(0.1)) }
+
+        #expect(processor.drain().isEmpty)
+    }
 }

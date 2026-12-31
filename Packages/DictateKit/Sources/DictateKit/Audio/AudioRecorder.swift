@@ -15,8 +15,9 @@ public final class AudioRecorder {
     /// Recent input level and its spread across frequency bands, for the recording indicator.
     public private(set) var spectrum = VoiceSpectrum.silent
 
-    @ObservationIgnored private var capture: QueueCapture?
+    @ObservationIgnored private var capture: (any MicrophoneCapture)?
     @ObservationIgnored private var tap: TapProcessor?
+    @ObservationIgnored private let open: Opening
 
     /// Shorter than the ten seconds a wedged device takes to fail: the key is
     /// held all that time.
@@ -40,20 +41,28 @@ public final class AudioRecorder {
         }
     }
 
+    public convenience init() {
+        self.init(open: AudioRecorder.startCapture)
+    }
+
+    /// `open` is replaced by tests, which have no microphone.
+    init(open: @escaping Opening) {
+        self.open = open
+    }
+
     /// Opens the microphone off the main thread: a wedged device can block
     /// the start for ten seconds before it fails, and the pill must keep
     /// showing that something is happening meanwhile. Past `openingTimeout`
     /// it gives up, and a start that still succeeds later is closed.
-    public init() {}
-
+    ///
     /// Returns once the microphone delivers sound, or gives up waiting for
     /// it. Cancelling the calling task cuts that wait short.
     public func start() async throws {
         let onSpectrum: @Sendable (VoiceSpectrum) -> Void = { [weak self] spectrum in
             Task { @MainActor in self?.spectrum = spectrum }
         }
-        let opening = Task.detached(priority: .userInitiated) {
-            try Self.startCapture(onSpectrum: onSpectrum)
+        let opening = Task.detached(priority: .userInitiated) { [open] in
+            try open(onSpectrum)
         }
         let started: StartedCapture
         do {
@@ -78,10 +87,13 @@ public final class AudioRecorder {
         }
     }
 
-    nonisolated private struct StartedCapture: Sendable {
-        let capture: QueueCapture
+    nonisolated struct StartedCapture: Sendable {
+        let capture: any MicrophoneCapture
         let tap: TapProcessor
     }
+
+    /// Opens the microphone, reporting the input level to the closure it is given.
+    typealias Opening = @Sendable (@escaping @Sendable (VoiceSpectrum) -> Void) throws -> StartedCapture
 
     nonisolated private static func startCapture(
         onSpectrum: @escaping @Sendable (VoiceSpectrum) -> Void
@@ -97,9 +109,11 @@ public final class AudioRecorder {
         }
     }
 
-    /// Stops recording and returns everything captured since `start()`.
+    /// Stops recording and returns everything captured since `start()`, at
+    /// once: the device closes on its own time. The buffer being filled,
+    /// 21 ms at most, is left out.
     public func stop() -> [Float] {
-        capture?.stop()
+        capture?.stopInBackground()
         capture = nil
         spectrum = .silent
         defer { tap = nil }
@@ -121,10 +135,25 @@ public final class AudioRecorder {
     }
 }
 
+/// An open microphone.
+nonisolated protocol MicrophoneCapture: Sendable {
+    /// Blocks until the device is closed: no buffer arrives once it returns.
+    func stop()
+}
+
+nonisolated extension MicrophoneCapture {
+    /// For the main thread, where `stop` must never run: Core Audio waits
+    /// there for its last callbacks, and has frozen the app for over 2 s.
+    /// Buffers may still arrive until the device is closed.
+    func stopInBackground() {
+        DispatchQueue.global(qos: .userInitiated).async { stop() }
+    }
+}
+
 /// Opens the default input and nothing else. `AVAudioEngine` also started the
 /// default output, and waking AirPods there held the microphone back by up
 /// to 1.4 s, a USB webcam's included, against 0.17 s for this queue.
-nonisolated final class QueueCapture: @unchecked Sendable {
+nonisolated final class QueueCapture: MicrophoneCapture, @unchecked Sendable {
     /// What the queue hands over whatever the device: it converts the rate
     /// and mixes the channels down itself.
     static let format = AVAudioFormat(
@@ -190,7 +219,6 @@ nonisolated final class QueueCapture: @unchecked Sendable {
         }
     }
 
-    /// Synchronous: no buffer arrives once it returns.
     func stop() {
         guard let queue else { return }
         self.queue = nil
@@ -226,6 +254,8 @@ nonisolated final class TapProcessor: @unchecked Sendable {
     private var signalWaiter: CheckedContinuation<Bool, Never>?
     /// Timed out or cancelled: one wait per recording, so it never resets.
     private var waitEnded = false
+    /// The recording is over: what a device still closing delivers is dropped.
+    private var isDrained = false
 
     /// Fifteen minutes at 16 kHz, about 58 MB.
     static let defaultMaximumSamples = AudioAnalysis.sampleRate * 15 * 60
@@ -244,6 +274,10 @@ nonisolated final class TapProcessor: @unchecked Sendable {
     func consume(_ buffer: AVAudioPCMBuffer) {
         guard let chunk = resampler.convertBuffer(buffer), !chunk.isEmpty else { return }
         lock.lock()
+        guard !isDrained else {
+            lock.unlock()
+            return
+        }
         let available = max(0, maximumSamples - samples.count)
         if available > 0 {
             let count = min(available, chunk.count)
@@ -302,9 +336,11 @@ nonisolated final class TapProcessor: @unchecked Sendable {
         waiter?.resume(returning: false)
     }
 
+    /// Hands over the samples and ends the recording: later buffers are ignored.
     func drain() -> [Float] {
         lock.lock()
         defer { lock.unlock() }
+        isDrained = true
         let captured = samples
         samples = []
         return captured
