@@ -18,5 +18,12 @@
 - **After the tag**, three things are checked: the GitHub release with its `.dmg` and `.zip`, the steps « Upload to App
   Store Connect » and « Submit for review » of the job « Mac App Store upload » (a skipped step is not a success:
   read its notice), then the version on sale.
+- **Sent to Apple** means that the step « Submit for review » succeeded. A tag without it is not in review, and holds
+  nothing.
+- **A release on GitHub alone**: when nothing since the version on sale is in the App Store build, `whats_new` stays as it
+  is in every locale, and the App Store job skips with a notice that says so. The release is then finished
+  (`verified`) once the GitHub release is out. The next one tells the App Store everything since the version on sale.
+- `whats_new` is rewritten in every locale or in none: the job fails when only some have changed.
 - There is no tag for one channel alone. When the App Store job failed and GitHub was published, run the failed job
-  again. When the code must change, release the next third number.
+  again: it sends neither the build nor the submission twice. When the code or the notes must change, release the
+  next third number.

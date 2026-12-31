@@ -276,7 +276,7 @@ jobs:
     name: 🍎 Mac App Store upload
     needs: test
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 120   # Apple can take an hour to process the build
     env:
       ENABLED: ${{ secrets.MAS_DIST_CERT_P12 != '' && secrets.MAS_PROVISION_PROFILE != '' && secrets.ASC_KEY_P8 != '' }}
     steps:
@@ -390,18 +390,25 @@ jobs:
           # The build must match the version it goes to: give the App Store
           # version the tag's number first.
           ruby scripts/app-store/version.rb "$MARKETING"
-          xcrun altool --upload-app --type macos \
-            --file build/app-store/Dictate.pkg \
-            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
-          echo "::notice::Dictate $MARKETING ($BUILD) uploaded to App Store Connect"
+          # The listing before the build: a text Apple refuses must not cost a
+          # build number, and a version in review takes no new text.
+          ruby scripts/app-store/listing.rb
+          # Run again after a failed submission, the job finds its build there.
+          HELD=0
+          ruby scripts/app-store/uploaded.rb "$MARKETING" "$BUILD" || HELD=$?
+          case "$HELD" in
+            0) echo "::notice::Dictate $MARKETING ($BUILD) is already in App Store Connect" ;;
+            3)
+              xcrun altool --upload-app --type macos \
+                --file build/app-store/Dictate.pkg \
+                --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+              echo "::notice::Dictate $MARKETING ($BUILD) uploaded to App Store Connect" ;;
+            *) exit "$HELD" ;;
+          esac
 
-      # The listing first: a version in review takes no new text.
       - name: Submit for review
         if: steps.store.outputs.ready == 'true'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: |
-          set -euo pipefail
-          ruby scripts/app-store/listing.rb
-          ruby scripts/app-store/submit.rb "$MARKETING" "$BUILD"
+        run: ruby scripts/app-store/submit.rb "$MARKETING" "$BUILD"
